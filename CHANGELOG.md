@@ -10,6 +10,19 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.1.1](https://github.com/yb-zhai/agent-memory/compare/v2.1.0...v2.1.1) (2026-11-29)
+
+### Fixed
+
+* 画像反哺加相关性闸门，避免身份节点污染无关查询 ([5b5172b](https://github.com/yb-zhai/agent-memory/commit/5b5172b35ccfd0da03d91af09b52b9a8a258bb2b))
+
+### Docs
+
+* 版本表同步到 2.1.0 ([ff9da7e](https://github.com/yb-zhai/agent-memory/commit/ff9da7e9dee720ee604af4d7216f567b44610d21))
+* 补两条工程经验（面板就绪判定 / DSH 托管面板进程） ([17ed698](https://github.com/yb-zhai/agent-memory/commit/17ed69852a9de35108f77c3598b5e284cd2a8999))
+* 记录「改引擎必须同步下游」规则，并加漂移检查脚本 ([7be4789](https://github.com/yb-zhai/agent-memory/commit/7be4789cc9979dbabdac7d5d3fbdeb4ce76dd1c1))
+* 漂移检查区分「独立分支」为信息项，并记录首次全链同步结果 ([ce33b6c](https://github.com/yb-zhai/agent-memory/commit/ce33b6c8101e48e3827b1c503690e4f10aeeaf0f))
+
 ## [2.1.0](https://github.com/yb-zhai/agent-memory/compare/v2.0.4...v2.1.0) (2026-11-29)
 
 ### Added
