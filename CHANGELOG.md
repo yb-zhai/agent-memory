@@ -10,6 +10,25 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.2.0](https://github.com/yb-zhai/agent-memory/compare/v2.1.1...v2.2.0) (2026-11-29)
+
+### Added
+
+* **memory:** 写入前 PII 脱敏（零依赖正则，可关可报告） ([5417dc6](https://github.com/yb-zhai/agent-memory/commit/5417dc6b6bb93670f9a300da17db93e40579fc08))
+
+### Fixed
+
+* **pii:** 按真实库误报校准邮箱与密码规则 ([07db834](https://github.com/yb-zhai/agent-memory/commit/07db834b815140c5f1ca4478d67174fd6c35f343))
+* **pii:** 修正密码规则的三处误报与幂等漏洞，并加历史清洗脚本 ([e57c17d](https://github.com/yb-zhai/agent-memory/commit/e57c17d6e52a019f1ac1d899b9f3cea970e23e8c))
+
+### Docs
+
+* 版本表补到 2.1.1（上一版发版时漏更新） ([521642a](https://github.com/yb-zhai/agent-memory/commit/521642a29fb38cc5a57cfb0c1a5fa1da2985ebb1))
+
+### Test
+
+* LongMemEval 回归重跑（500 题），与 11-23 基线完全一致 ([4166ba3](https://github.com/yb-zhai/agent-memory/commit/4166ba319c5752b0427fb90e3c6f09f57696f028))
+
 ## [2.1.1](https://github.com/yb-zhai/agent-memory/compare/v2.1.0...v2.1.1) (2026-11-29)
 
 ### Fixed
