@@ -115,6 +115,15 @@
 
 **第 5 条（WorkBuddy 版）不在本仓库维护**：它是同一套引擎的下游副本，另立项目 <https://github.com/yb-zhai/nebula-workbuddy>。
 
+### 排障：版本号为什么不一样、该信哪个
+
+五者内容与用途根本不同——DSH 插件带面板和 HTTP 服务；npm 包只有一个 MCP 入口文件；
+Registry 条目是发布记录；自报版本是运行时握手字段。**强行统一只会让「同名不同物」更混乱。**
+
+- **想接 Claude / Cursor / ChatGPT** → 看第 2 条（MCP 版）。DSH 用户也可以挂它，但**只有本地四臂**，没有面板、没有 Hindsight。
+- **排障时信哪个**：插件跑着看 `/healthz` 的 `version`（第 1 条）；直连 MCP 时看握手的 `serverInfo.version`（第 4 条）。
+- **真正必须相等的只有「同一包内部」**：DSH 插件的 `package.json` 版本必须等于 `server.js` 的 `VERSION`，否则 `install.ps1` 的健康检查会判定升级失败并回滚。**这与上面五条版本线互不相干**，别把它当成「版本线应该统一」的理由。
+
 ### 改引擎必须同步下游（四条线之间的依赖）
 
 `memory/` 与 `shared/` 是**引擎真源**，另外三个项目各持一份副本：
@@ -446,20 +455,25 @@ node server.js
 
 **装完怎么用？** MCP 是后台工具，AI 不会自动用——直接说「**记住：xxx**」存记忆，说「**我之前说过 xxx 吗？**」取记忆。如果 AI 说没这工具，提醒它一句「你有 nebula-memory 的 MCP 工具，用 remember/recall」即可。详见 [快速上手第 6 步](docs/快速上手.md)。
 
-### 多 Agent 共享记忆
+### 多 Agent 共享记忆（限同一台机器）
 
-一套记忆，**所有 Agent 共享**——这是 MCP 架构最自然的用法。
+一套记忆，**同一台机器上的所有 Agent 共享**——这是 MCP 架构最自然的用法。
+
+> ⚠️ **先看清「共享」的范围**：这里说的是**你自己这台机器上的多个 AI 客户端**。
+> **多台机器、多人协作不在此列**——各有各的本地库、互不相通。那条路见[产品定位](#-产品定位适合什么不适合什么)：
+> 要共享语义层用 hybrid + 局域网 Hindsight，要账号权限/审计用云托管或自建 PG。
 
 ```
-NebulaMemory（一个库）
-  └─ MCP Server（一个进程）
-       ├─ Claude Desktop   记忆互通
-       ├─ Cursor           记忆互通
-       ├─ ChatGPT          记忆互通
-       └─ Windsurf / Cline 记忆互通
+NEBULA_DATA_DIR（同一个库目录）
+  ├─ Claude Desktop  → 各自拉起一个 MCP 进程
+  ├─ Cursor          → 各自拉起一个 MCP 进程
+  └─ ChatGPT / Cline → 各自拉起一个 MCP 进程
 ```
 
-**做法**：让多个 AI 客户端接入**同一个 MCP Server、指向同一个 `NEBULA_DATA_DIR`**——Claude 记住的东西，Cursor 下次就能查到。零改造、即配即用。
+**做法**：让多个 AI 客户端**指向同一个 `NEBULA_DATA_DIR`**——Claude 记住的东西，Cursor 下次启动就能查到。零改造、即配即用。
+
+> 但注意：每个客户端各起**一个 MCP 进程**，各自把库加载进内存，所以**是「重启后一致」而不是「实时一致」**。
+> 适合日结式共用，不适合实时协同。
 
 ```json
 {
@@ -479,10 +493,11 @@ NebulaMemory（一个库）
 
 | 场景 | 支持吗 |
 |---|---|
-| 多个 AI 客户端经 MCP 共享一个库 | ✅ 推荐，最稳 |
-| 多个独立进程同时读写一个库 | ⚠️ 追加是原子的、能用，但各进程把库加载进内存，**看不到彼此的实时更新**（需重启同步）；同时跑压缩会冲突，不建议重度并发 |
+| **同一台机器**多个 AI 客户端共享一个库 | ✅ 支持（指向同一个 `NEBULA_DATA_DIR`）——但各客户端各起进程、各自内存视图，**写入后对方要重启客户端才看得到** |
+| 多个独立进程同时读写一个库 | ⚠️ 追加是原子的、能用，但**互相看不到实时更新**（需重启同步）；同时跑压缩会冲突，不建议重度并发 |
 | 各 Agent 独立库 | ✅ 用工具的可选 `namespace` 参数（`remember`/`recall`/`stats`/`forget` 都支持），不填走默认库、填了走独立子库 |
 | 多个独立库之间互相查询 | ❌ 暂不支持（需分别用不同 namespace 调用） |
+| **多台机器 / 多人共享** | ❌ 不是一个库（各机器互不相通）。共享语义层 → **hybrid + 局域网 Hindsight**；要权限与审计 → 云托管或自建 PG。见[产品定位](#-产品定位适合什么不适合什么) |
 
 ### 4. 作为 DSH 插件（可视化面板）
 
@@ -785,32 +800,7 @@ async consolidate()      { return this.local.consolidate() }   // 不是 Hindsig
 
 ---
 
-## 版本说明（五条独立版本线，别混淆）
 
-> 概览表见开头[「先选版本」](#-先选版本别混两个维度)；本节讲**为什么它们不一样**、以及排障时该信哪个。
-
-本项目对外有**五条版本线**，**各自独立是设计如此**，不要以为它们应该相等：
-
-| # | 版本线 | 当前 | 代表什么 | 谁在读 |
-|---|---|---|---|---|
-| 1 | **DSH 插件** `dsh-nebula-memory` | **2.2.0** | 完整产品：面板 + 本地四臂引擎 + 可选 Hindsight 双引擎，装进 DSH 用 | DSH 插件管理器、`install.ps1`、`/healthz` |
-| 2 | **npm 包** `nebula-memory-mcp` | **1.2.4** | 纯 stdio MCP 工具（只有 `mcp-server.mjs`），给 Claude / Cursor / ChatGPT 等 MCP 客户端接入；**DSH 也能作为 MCP 客户端挂载它** | npm / npx 用户、MCP 客户端 |
-| 3 | **MCP Registry 条目** `io.github.yb-zhai/nebula-memory` | **1.5.0** | Registry 上的发布记录，指向某一版 npm 包 | MCP 客户端发现 |
-| 4 | **MCP 服务自报版本**（`mcp-server.mjs` 的 `VERSION`） | **1.2.4** | MCP `initialize` 握手时返回给客户端的版本号；`server.json` 的 `version` 是 **Registry 记录版本**（第 3 条），两者不是同一回事 | 与你直连的 MCP 客户端 |
-| 5 | [**WorkBuddy 版**](https://github.com/yb-zhai/nebula-workbuddy) `nebula-workbuddy-mcp` | **1.0.7** | 同一套四臂引擎的 WorkBuddy 适配版，**独立仓库 / 独立版本线** | WorkBuddy 客户端（npx 拉起） |
-
-**为什么不同**：五者内容与用途根本不同——DSH 插件带面板和 HTTP 服务；npm 包只有一个 MCP 入口文件；Registry 条目是发布记录；自报版本是运行时握手字段。强行统一版本号只会让「同名不同物」更混乱。
-
-> ℹ️ 第 2 与第 4 条自 1.2.4 起已一致。历史上曾有「npm 1.2.1 / 自报 1.2.0」对不上的情况，现在两处都由 `mcp-server.mjs` 的 `VERSION` 单点决定。
-
-**能接 Claude / Cursor / ChatGPT 等 MCP 客户端的是哪一条**：第 2 条（MCP 版）。
-**DSH 也能作为 MCP 客户端挂载它**——所以 DSH 用户有两种选择：
-装第 1 条集成包（面板 + 双引擎），或挂第 2 条 MCP 版（单引擎工具）。
-但 MCP 版**只有本地四臂，不含 Hindsight 双引擎、不含可视化面板**。
-
-**真正必须一致的是同一包内部**：例如 DSH 插件的 `package.json` 版本与 `server.js` 的 `VERSION` 必须相等，否则 `install.ps1` 的健康检查会判定升级失败并回滚。这是安装机制的要求，与上面四条版本线无关。
-
----
 
 ## 升级与数据自查（适用于 DSH 插件 install.ps1 安装方式）
 
@@ -1166,7 +1156,7 @@ dsh plugin --profile <你的profile> add github:yb-zhai/agent-memory#v2.0.2
 > MCP 版能接 Claude、Cursor、ChatGPT、Grok、Gemini、Windsurf、Cline 等所有支持 MCP 的客户端，
 > DSH 也能作为 MCP 客户端挂载它
 > （见[接入方式 3](#3-作为-mcp-server接入-claude--cursor--chatgpt--grok--gemini-等)），但只走本地四臂。
-> 版本号对应关系见[版本说明](#版本说明五条独立版本线别混淆)。
+> 版本号对应关系见开头[「先选版本」](#-先选版本别混两个维度)。
 
 ### 引擎 B 选型：三个可配的部件
 
