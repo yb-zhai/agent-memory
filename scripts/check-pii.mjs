@@ -42,6 +42,13 @@ const CASES = [
   { name: '身份证', text: '身份证 110101199003071234 已核验', secret: '110101199003071234', type: 'id_card' },
   { name: '邮箱', text: '发到 zhangsan.test@example.com', secret: 'zhangsan.test@example.com', type: 'email' },
   {
+    name: '密码（真实写法，无「是/冒号」）',
+    text: '帐号yb0758@139.com 密码 ybzhai102058',
+    secret: 'ybzhai102058',
+    type: 'password',
+  },
+  { name: '密码（英文冒号）', text: 'password: hunter2', secret: 'hunter2', type: 'password' },
+  {
     name: 'PEM 私钥',
     text: '-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\nabc\n-----END RSA PRIVATE KEY-----',
     secret: 'MIIEowIBAAKCAQEA',
@@ -62,16 +69,22 @@ for (const c of CASES) {
   )
 }
 
-console.log('\n【2】不该误伤的（5 条）')
+console.log('\n【2】不该误伤的（8 条）')
 for (const s of [
   'npm 版本 1.2.3 已发布',
   '订单号 202611290001',
   '端口 13800',
   '这是 12 位数字 123456789012',
   '普通文本：我今天部署了脚本，跑通了 3 个测试',
+  // 真实库里踩到的误报：npm 包名@版本
+  'dsh-local-memory@1.3.8 已发布',
+  // git remote 不是 PII
+  'git@github.com:yb-zhai/agent-memory.git',
+  // 英文短语里出现 password 但不是密码
+  'password resetting flow',
 ]) {
   const r = pii.redact(s)
-  ok(r.hits === 0 && r.text === s, `未改：${s}`, r.hits ? `误伤 ${r.hits} 处` : '')
+  ok(r.hits === 0 && r.text === s, `未改：${s}`, r.hits ? `误伤 ${r.hits} 处 → ${r.text}` : '')
 }
 
 console.log('\n【3】三种模式')

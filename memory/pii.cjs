@@ -77,9 +77,26 @@ const RULES = [
     why: '中国大陆手机号',
   },
   {
+    type: 'password',
+    // 「密码 ybzhai102058」「口令：abc12345」「password: hunter2」这类。
+    // 判定条件（为了保证精度，缺一不可）：
+    //   1. 关键词后允许 空格 / 是 / 为 / : / ：/ = 作为分隔
+    //   2. 值 6 位以上、**不含中文**（密码不会写成中文句子）
+    //   3. 值里**必须含数字或符号** —— 这样 "password resetting" 这种英文短语不会被误伤
+    // 2026-11-29 补：真实库里发现「帐号yb0758@139.com 密码 ybzhai102058」明文落盘，
+    // 且真实写法没有「是/冒号」分隔，所以分隔符必须可选。
+    re: /((?:密码|口令|password|passwd|pwd)\s*(?:是|为|[:：=])?\s*)((?=[^\s\u4e00-\u9fa5]{6,})(?=[^\s]*[\d!@#$%^&*_+=.,-])[^\s\u4e00-\u9fa5]{6,})/gi,
+    why: '关键词 + 值形式的密码',
+    keepPrefix: true,
+  },
+  {
     type: 'email',
-    re: /\b[\w.+-]+@[\w-]+\.[\w.-]{2,}\b/g,
-    why: '邮箱地址',
+    // 域名必须以字母结尾（2~24 位）。加这个尾巴是为了排除 npm 风格 `包名@1.3.8`
+    // —— 2026-11-29 在真实库里踩到：81 条 email 命中全是 `dsh-local-xxx@1.3.8`，
+    // 纯误报（包名@版本），差点把整库编码方式改坏。
+    // 末尾 (?!:) 排除 `git@github.com:owner/repo.git` 这类 SSH remote（是仓库引用不是 PII）。
+    re: /\b[\w.+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,24}\b(?!:)/g,
+    why: '邮箱地址（域名须以字母 TLD 结尾；排除 git@host:path）',
   },
 ];
 
@@ -120,7 +137,10 @@ function redact(text, opts = {}) {
     hits += found.length;
     if (!types.includes(rule.type)) types.push(rule.type);
     if (mode === 'on') {
-      out = out.replace(rule.re, placeholder(rule.type));
+      // keepPrefix：只替换「值」那部分，保留「密码是 / password:」这类前缀，句子仍可读
+      out = rule.keepPrefix
+        ? out.replace(rule.re, (_m, p1) => `${p1}${placeholder(rule.type)}`)
+        : out.replace(rule.re, placeholder(rule.type));
     }
   }
 
