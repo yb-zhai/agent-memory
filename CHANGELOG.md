@@ -10,6 +10,17 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.3.0](https://github.com/yb-zhai/agent-memory/compare/v2.2.1...v2.3.0) (2026-11-29)
+
+### Added
+
+* **memory:** watchExternalWrites 开关 + 并发写安全修复 ([1c7890e](https://github.com/yb-zhai/agent-memory/commit/1c7890e3a8abb25e40b6137868233a4659728c05))
+
+### Docs
+
+* 把「重启后一致」写成可执行的判断口径 ([1da2254](https://github.com/yb-zhai/agent-memory/commit/1da2254bdab4ccb9af993a0b111c6e02f5ba8de0))
+* 发版同步，版本号 2.2.0 → 2.2.1 ([e146f9d](https://github.com/yb-zhai/agent-memory/commit/e146f9d7f7e35e4608d9cfb2a01a62cb8b427ca6))
+
 ## [2.2.1](https://github.com/yb-zhai/agent-memory/compare/v2.2.0...v2.2.1) (2026-11-29)
 
 ### Fixed
