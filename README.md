@@ -553,11 +553,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 
 ![架构总览：一个面板服务，两套记忆引擎，三类数据层](docs/architecture-overview.png)
 
+> 🕐 **此图是 2026-11-21 的历史版**（基线 v1.2.15，早于薄索引与 PII 脱敏）。
+> 当前实现见 [《10 条图文说明》](docs/10条图文说明.html)（v2.2.0）。
+
 ### 数据链全景 —— 两条写入链 + 两套召回，汇成同一份拼上下文
 
 ![数据链全景：两条写入链 + 两套召回](docs/data-link.png)
 
-> 两图为可交互 SVG 源文件渲染，源码见 [docs/architecture-source.html](docs/architecture-source.html)（含全部数字出处，与代码逐项核对过）。
+> 两图为可交互 SVG 源文件渲染，源码见 [docs/architecture-source.html](docs/architecture-source.html)。
+> 数字出处与**当时的代码**（v1.2.15）逐项核对过；若要对照当前实现，请看 [《10 条图文说明》](docs/10条图文说明.html)。
 
 ---
 

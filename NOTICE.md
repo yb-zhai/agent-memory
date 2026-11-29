@@ -97,7 +97,7 @@
 
 | 素材 | 生成方式 |
 |---|---|
-| `docs/architecture-overview.png` | 由 `docs/architecture-source.html` 渲染 |
+| `docs/architecture-overview.png` | 由 `docs/architecture-source.html` 渲染（**2026-11-21 历史版**；当前实现见 `docs/10条图文说明.html`） |
 | `docs/demo.gif` | 录制本项目自身的面板界面 |
 | `docs/tutorial-install.mp4`、`docs/tutorial-thumb.png`、`docs/cover-douyin.png` | 本项目自行制作 |
 | `docs/hindsight-cost.png` | 本项目整理上游公开定价信息后绘制 |
