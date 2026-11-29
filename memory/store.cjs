@@ -8,8 +8,13 @@
  *  1. 存储全部是「追加写 JSONL + 快照」的纯文件方案，零外部依赖、单目录可迁移：
  *       nodes.jsonl  每行一个节点（同一 id 后写覆盖先写，天然支持更新与 tombstone）
  *       edges.jsonl  每行一条边（a/b/w，无向，a<b 归一化）
- *       index.json   倒排索引快照 + 版本（启动时仍从 jsonl 重建，保证永远一致）
- *     启动时把 jsonl 全量读进内存（<10 万节点量级完全够用），写操作同步原子落盘。
+ *       index.json   倒排索引快照 + 版本（历史格式，仍照写，供外部工具读取）
+ *       index.thin.json  薄索引：元数据 + 词频 + 原文偏移 + 边表，**不含原文**
+ *
+ *     启动优先读 index.thin.json（只读骨架，实测 2.4 万节点 2.4s → 0.8s），
+ *     命中后 node.text 是惰性 getter，按字节偏移回 nodes.jsonl 读那一行；
+ *     版本不符或 jsonl 字节数对不上就回落「全量解析 jsonl 重建」并重写薄索引。
+ *     nodes.jsonl 始终是唯一事实来源，薄索引丢了也能重建。
  *
  *  2. 检索打分（可在构造时用 weights 调整）：
  *       score = tfidf^w.tfidf × exp(-w.decay·age/半衰期) × (0.5 + w.importance·importance)
@@ -46,6 +51,22 @@ const { LAYER, EDGE_KIND, SUMMARY_KIND } = dynamics;
 
 const APP = 'dsh-companion-memory';
 const INDEX_VERSION = 2; // v2：节点多了 layer/stability/archived/act，边多了 kind/lastFired/fireCount
+/**
+ * 薄索引（Thin Index）文件版本。
+ *
+ * 为什么需要它：index.json 虽然落盘了完整倒排，但 init() 从不读它，仍然全量解析
+ * nodes.jsonl 重建索引。实测 47,549 行 / 28.68 MB 的库冷启动 2.1~2.3 秒，而只解析
+ * 一个同样大的 index.json 只要 189ms —— 慢在读原文、重算 TF，不是慢在倒排。
+ *
+ * index.thin.json 存「检索骨架」，绝不存原文：
+ *   - 每个节点的元数据（kind / tags / importance / ts / 动力学状态…）
+ *   - 每个节点的词频表 tf（省掉一次分词）
+ *   - 每个节点在 nodes.jsonl 里的字节偏移，供原文懒加载
+ *   - 边表（含 kind / lastFired / fireCount），可直接重建邻接表
+ *
+ * 原文仍然只存在于 nodes.jsonl，访问 node.text 时才按偏移读那一行。
+ */
+const THIN_VERSION = 1;
 /** 合法 kind：MEM_KIND 四个 + L3 摘要（constants 尚未收录 summary，这里本地兜底） */
 const KIND_SET = new Set([...Object.values(MEM_KIND), SUMMARY_KIND]);
 const DAY_MS = 86400000;
@@ -398,6 +419,63 @@ function readJsonl(file, onLine) {
   return { lines, bad, bytes };
 }
 
+/**
+ * 同 readJsonl，但额外给出每一行的字节区间 —— 薄索引靠它记录原文位置。
+ *
+ * 为什么要单独写一个：readJsonl 先把整个文件解码成字符串再 split，拿不到准确的
+ * 字节偏移（多字节字符会让字符串下标 ≠ 字节下标）。这里直接在 Buffer 上按 0x0A 切，
+ * 偏移天然是字节口径，和 fs.read(fd, buf, 0, len, offset) 一致。
+ *
+ * @param {string} file
+ * @param {(obj:any, off:number, len:number) => void} onLine
+ * @returns {{lines:number, bad:number, bytes:number}}
+ */
+function readJsonlOffset(file, onLine) {
+  let buf;
+  try {
+    buf = fs.readFileSync(file);
+  } catch (err) {
+    if (err.code === 'ENOENT') return { lines: 0, bad: 0, bytes: 0 };
+    throw err;
+  }
+  if (!buf.length) return { lines: 0, bad: 0, bytes: 0 };
+  let lines = 0;
+  let bad = 0;
+  let start = 0;
+  for (let i = 0; i <= buf.length; i++) {
+    if (i !== buf.length && buf[i] !== 0x0a) continue;
+    let end = i;
+    // 去掉行尾 \r（Windows 上手工编辑过的文件）
+    if (end > start && buf[end - 1] === 0x0d) end--;
+    if (end > start) {
+      const raw = buf.toString('utf8', start, end);
+      const trimmed = raw.trim();
+      if (trimmed) {
+        lines++;
+        let obj;
+        try {
+          obj = JSON.parse(trimmed);
+        } catch {
+          bad++;
+          obj = null;
+        }
+        if (obj) {
+          try {
+            // 偏移按 trim 前的原始行算；缩进过的行会把 offset 偏出去，
+            // 所以这里用「原始行起点 + 前导空白字节数」还原真实起点
+            const lead = Buffer.byteLength(raw, 'utf8') - Buffer.byteLength(raw.trimStart(), 'utf8');
+            onLine(obj, start + lead, Buffer.byteLength(trimmed, 'utf8'));
+          } catch {
+            bad++;
+          }
+        }
+      }
+    }
+    start = i + 1;
+  }
+  return { lines, bad, bytes: buf.length };
+}
+
 /** 数一个文件的非空行（trace.jsonl 用；不存在算 0） */
 function countLines(file) {
   let text;
@@ -502,12 +580,24 @@ function isPidAlive(pid) {
 
 /** 追加一行（append 只写一行，崩溃最多丢最后一行，读入时会当坏行跳过） */
 function appendLine(file, obj) {
+  // 返回这一行在文件里的字节区间，供薄索引记录原文位置（懒加载用）。
+  // 先取文件长度当偏移：单进程追加写，长度即下一次写入的起点。
+  let off = 0;
+  try {
+    off = fs.statSync(file).size;
+  } catch {
+    off = 0;
+  }
+  const data = JSON.stringify(obj) + '\n';
+  const len = Buffer.byteLength(data, 'utf8');
   const fd = fs.openSync(file, 'a');
   try {
-    fs.writeSync(fd, JSON.stringify(obj) + '\n', null, 'utf8');
+    fs.writeSync(fd, data, null, 'utf8');
   } finally {
     fs.closeSync(fd);
   }
+  // len 去掉行尾换行，只覆盖 JSON 本体
+  return { off, len: len - 1 };
 }
 
 /** 人类可读的时间差（renderContext 用） */
@@ -525,6 +615,25 @@ function formatAge(ms) {
   return `${Math.floor(mon / 12)}年前`;
 }
 
+/**
+ * 惰性 text 的共享 getter/setter。
+ *
+ * 关键：必须复用同一对函数，不能在每个节点里内联箭头函数/方法——
+ * 2.3 万个节点 × 2 个闭包 = 4.7 万个函数对象，光分配和 GC 就上百毫秒。
+ * 这里用 `this` 取节点自身，因此一对函数足够所有节点共用。
+ */
+function thinTextGetter() {
+  if (this._textCache != null) return this._textCache;
+  const t = this._mem ? this._mem._readTextAt(this._off, this._len) : '';
+  this._textCache = t;
+  return t;
+}
+
+function thinTextSetter(v) {
+  Object.defineProperty(this, 'text', { value: v, writable: true, enumerable: true, configurable: true });
+  this._textCache = v == null ? '' : v;
+}
+
 // ---------------------------------------------------------------------------
 // NebulaMemory
 // ---------------------------------------------------------------------------
@@ -539,6 +648,7 @@ class NebulaMemory {
     this.fileNodes = path.join(this.dir, 'nodes.jsonl');
     this.fileEdges = path.join(this.dir, 'edges.jsonl');
     this.fileIndex = path.join(this.dir, 'index.json');
+    this.fileThin = path.join(this.dir, 'index.thin.json');
     this.fileTrace = path.join(this.dir, 'trace.jsonl');
 
     this.opts = { ...DEFAULTS, ...(options.options || {}) };
@@ -577,6 +687,16 @@ class NebulaMemory {
     this._ready = false;
     this._initPromise = null;
     this._closed = false;
+
+    // —— 薄索引状态 ——
+    /** 本次 init 是否走了薄索引路径（决定 text 是懒加载还是已在内存） */
+    this._thin = false;
+    /** 薄索引里记下的墓碑数（_raw 未加载时 _statsSync 用它） */
+    this._tombstones = 0;
+    /** _raw 是否已按需全量加载（exportAll(includeDeleted) 会触发） */
+    this._rawLoaded = false;
+    /** 薄索引是否需要重写（压缩重写了 jsonl 后偏移全部失效） */
+    this._thinDirty = true;
 
     // —— v2：trace / 巩固节流 / 轮次计数 ——
     this._traceLines = 0;
@@ -646,10 +766,18 @@ class NebulaMemory {
       for (const file of [this.fileNodes, this.fileEdges]) {
         if (!fs.existsSync(file)) fs.writeFileSync(file, '', 'utf8');
       }
-      this._loadNodes();
-      this._loadEdges();
-      this._rebuildDerived();
-      this._loadIndexSnapshotMeta();
+      // 薄索引优先：命中就只读骨架（不碰原文），否则回落全量重建。
+      // 判定条件是「薄索引版本对得上 + nodes/edges 文件的字节数与记录一致」，
+      // 任一不符都视为失效（进程被强杀时不会走 close()，薄索引会落后于 jsonl）。
+      const thin = this._loadThinIndex();
+      if (thin) {
+        this._applyThinIndex(thin);
+      } else {
+        this._loadNodes();
+        this._loadEdges();
+        this._rebuildDerived();
+        this._loadIndexSnapshotMeta();
+      }
       this._traceLines = countLines(this.fileTrace);
       if (this._indexMeta) {
         this._lastConsolidateAt = num(this._indexMeta.lastConsolidateAt, 0);
@@ -663,6 +791,8 @@ class NebulaMemory {
       }
       this._ready = true;
       if (this._indexDirty) this._writeIndexSnapshot();
+      // 没走薄索引（首次升级 / 失效）→ 立刻补建一份，下一次启动就走快路径
+      if (!thin) this._writeThinIndex();
       this._scheduleAutoCompact();   // 重启加载后若追加历史已膨胀，排一次自动压缩
       this._log(
         'info',
@@ -690,6 +820,8 @@ class NebulaMemory {
     this._maybeCompact();
     if (this._traceLines > num(this.opts.traceMax, 200)) this._compactTrace();
     this._writeIndexSnapshot();
+    // 薄索引跟着刷新：close 前会 flushPending，jsonl 字节数变了，不刷新下次启动会位点不符
+    this._writeThinIndex();
     this._log('info', `closed dir=${this.dir} nodes=${this.nodes.size} edges=${this.edgeMap.size}`);
     this._ready = false;
     this._closed = true;
@@ -717,6 +849,7 @@ class NebulaMemory {
     this._compactNodesNow = false;
     if (this._traceLines > num(this.opts.traceMax, 200)) this._compactTrace();
     this._writeIndexSnapshot();
+    this._writeThinIndex();
     const after = {
       nodeLines: this._nodeLines,
       edgeLines: this._edgeLines,
@@ -748,6 +881,9 @@ class NebulaMemory {
         this._compactNodesNow = false;
         if (this._traceLines > num(this.opts.traceMax, 200)) this._compactTrace();
         this._writeIndexSnapshot();
+        // 压缩重写了 nodes.jsonl，偏移全部失效 → 立刻重写薄索引，
+        // 否则下次启动会因位点不符回落到全量重建（2 秒级）。
+        this._writeThinIndex();
         this._log('info', `auto-compact done: nodeLines=${this._nodeLines} nodes=${this.nodes.size}`);
       } catch (e) {
         this._log('warn', `auto-compact failed: ${e.message}`);
@@ -952,7 +1088,9 @@ class NebulaMemory {
       /** @type {any} */
       const hit = {
         id: node.id,
-        text: node.text,
+        // 原文留空、排序后再补：薄索引模式下 node.text 是磁盘懒加载，
+        // 在候选循环里读它会让每个候选都触发一次 pread（候选动辄上千）。
+        text: '',
         score: round(score, 4),
         kind: node.kind,
         tags: node.tags.slice(),
@@ -975,6 +1113,11 @@ class NebulaMemory {
 
     scored.sort((a, b) => b.score - a.score || b.ts - a.ts);
     const hits = scored.slice(0, limit);
+    // 只给最终命中补原文（≤ limit 条）
+    for (const hit of hits) {
+      const node = this.nodes.get(hit.id);
+      if (node) hit.text = node.text;
+    }
 
     // 命中的记忆算一次「访问」：走 FSRS（稳定性增长、act 写回、清 dormant）
     if (options.trackAccess !== false && hits.length) {
@@ -1268,6 +1411,10 @@ class NebulaMemory {
    */
   exportAll(options = {}) {
     const includeDeleted = options.includeDeleted === true;
+    // 导出要完整正文：薄索引模式下原文只在磁盘上，先一次性读回
+    if (this._thin) this._hydrateAll();
+    // 墓碑记录只存在于 nodes.jsonl，_raw 在薄索引模式下是空的，按需全量加载
+    if (includeDeleted) this._ensureRawLoaded();
     const nodes = [];
     for (const n of this.nodes.values()) nodes.push(this._publicNode(n));
     if (includeDeleted) {
@@ -1652,13 +1799,17 @@ class NebulaMemory {
     this.nodes.clear();
     this._raw.clear();
     let invalid = 0;
-    const res = readJsonl(this.fileNodes, (obj) => {
+    // 用带字节偏移的读取器：顺手记下每行位置，薄索引据此做原文懒加载
+    const offsets = new Map();
+    const res = readJsonlOffset(this.fileNodes, (obj, off, len) => {
       if (!obj || typeof obj !== 'object' || obj.id == null || typeof obj.text !== 'string') {
         invalid++;
         return;
       }
       // 同一 id 后写覆盖先写：天然支持「更新」与 tombstone
-      this._raw.set(String(obj.id), obj);
+      const id = String(obj.id);
+      this._raw.set(id, obj);
+      offsets.set(id, { off, len });
     });
     this._nodeLines = res.lines;
     this._badLines += res.bad + invalid;
@@ -1669,9 +1820,15 @@ class NebulaMemory {
         this._raw.delete(id);
         continue;
       }
+      const pos = offsets.get(id);
+      if (pos) {
+        Object.defineProperty(node, '_off', { value: pos.off, writable: true, enumerable: false, configurable: true });
+        Object.defineProperty(node, '_len', { value: pos.len, writable: true, enumerable: false, configurable: true });
+      }
       this.nodes.set(id, node);
       this._raw.set(id, this._publicNode(node));
     }
+    this._rawLoaded = true;
   }
 
   _loadEdges() {
@@ -1792,6 +1949,380 @@ class NebulaMemory {
   }
 
   // -------------------------------------------------------------------------
+  // 内部：薄索引（index.thin.json）
+  //
+  // 目标：冷启动不再解析 nodes.jsonl。骨架（元数据 + 词频 + 原文偏移）从
+  // index.thin.json 一次读入，原文只在访问 node.text 时按字节区间读那一行。
+  // 校验不通过（版本不符 / 文件字节数变了）就回落到全量重建，数据永远以
+  // nodes.jsonl 为唯一事实来源。
+  // -------------------------------------------------------------------------
+
+  /**
+   * 读并校验薄索引。失效返回 null，由调用方回落全量重建。
+   * @returns {any|null}
+   */
+  _loadThinIndex() {
+    let buf;
+    try {
+      buf = fs.readFileSync(this.fileThin);
+    } catch (err) {
+      if (err.code !== 'ENOENT') this._log('warn', `index.thin.json 读取失败（将全量重建）: ${err.message}`);
+      return null;
+    }
+    let payload;
+    try {
+      payload = JSON.parse(buf.toString('utf8'));
+    } catch (err) {
+      this._log('warn', `index.thin.json 解析失败（将全量重建）: ${err.message}`);
+      return null;
+    }
+    if (!payload || typeof payload !== 'object') return null;
+    if (payload.app !== APP || payload.thinVersion !== THIN_VERSION || payload.indexVersion !== INDEX_VERSION) {
+      this._log('info', `index.thin.json 版本不符（app=${payload.app} thin=${payload.thinVersion} idx=${payload.indexVersion}），全量重建`);
+      return null;
+    }
+    // 位点校验：jsonl 字节数与记录一致才可信。
+    // 进程被强杀时不会走 close()，追加的节点没进薄索引 → 大小对不上 → 重建。
+    const sizeOf = (f) => {
+      try {
+        return fs.statSync(f).size;
+      } catch {
+        return 0;
+      }
+    };
+    const nodeBytes = sizeOf(this.fileNodes);
+    const edgeBytes = sizeOf(this.fileEdges);
+    if (payload.nodeBytes !== nodeBytes || payload.edgeBytes !== edgeBytes) {
+      this._log(
+        'info',
+        `index.thin.json 位点不符（nodes ${payload.nodeBytes}→${nodeBytes}, edges ${payload.edgeBytes}→${edgeBytes}），全量重建`
+      );
+      return null;
+    }
+    if (!Array.isArray(payload.nodes) || !Array.isArray(payload.edges)) return null;
+    return payload;
+  }
+
+  /**
+   * 用薄索引装配内存结构。不读原文——text 装成惰性 getter。
+   * @param {any} payload
+   */
+  _applyThinIndex(payload) {
+    this.nodes.clear();
+    this._raw.clear();
+    this._rawLoaded = false;
+    this._thin = true;
+    this._tombstones = num(payload.tombstones, 0);
+    this._nodeLines = num(payload.nodeLines, 0);
+    this._edgeLines = num(payload.edgeLines, 0);
+    this._badLines = 0;
+
+    this.postings.clear();
+    this.df.clear();
+    this._idfCache.clear();
+    this._idfVersion = -1;
+    this.adj.clear();
+
+    // 倒排：先把 (token -> ids) 攒成普通数组，循环结束后再批量 new Set。
+    // 逐条 has+add 实测 459ms，批量构建只要 293ms（942k 对 token/id）。
+    /** @type {Map<string, string[]>} */
+    const byToken = new Map();
+
+    for (const rec of payload.nodes) {
+      if (!Array.isArray(rec) || rec.length < 20) continue;
+      const kind = KIND_SET.has(rec[1]) ? rec[1] : MEM_KIND.EPISODE;
+      // 标签快路径：写薄索引时节点的 tags 已经过 normalizeTags（cleanText + 去重 + 截断），
+      // 直接复用可省掉 4.7 万次 cleanText 正则；只有形状可疑时才走完整归一化。
+      let tags;
+      if (!Array.isArray(rec[2])) {
+        tags = [];
+      } else {
+        let clean = true;
+        for (const t of rec[2]) {
+          if (typeof t !== 'string' || !t || t.length > 40) {
+            clean = false;
+            break;
+          }
+        }
+        tags = clean ? rec[2].slice(0, MAX_TAGS) : normalizeTags(rec[2]);
+      }
+      const node = {
+        id: String(rec[0]),
+        kind,
+        tags,
+        importance: clamp01(num(rec[3], 0.5)),
+        ts: num(rec[4], 0),
+        source: typeof rec[5] === 'string' ? rec[5] : 'unknown',
+        meta: rec[6] && typeof rec[6] === 'object' && !Array.isArray(rec[6]) ? rec[6] : {},
+        access: num(rec[7], 0),
+        lastAccessAt: num(rec[8], 0),
+        dormant: !!rec[9],
+        createdAt: num(rec[10], 0),
+        layer: dynamics.layerOf(kind, rec[11]),
+        stability: clamp(num(rec[12], 1), 0.05, 3650),
+        archived: !!rec[13],
+        archivedAt: num(rec[14], 0),
+        act: clamp01(num(rec[15], 0)),
+        actAt: num(rec[16], 0),
+        deleted: false,
+        // 向量不是每库都有（本机为 0），有才带上，避免持久化后再写回时丢字段
+        vec: Array.isArray(rec[20]) ? rec[20] : undefined,
+        _tf: null,
+      };
+      const off = num(rec[17], -1);
+      const len = num(rec[18], -1);
+      const pairs = Array.isArray(rec[19]) ? rec[19] : [];
+      // 词频直接来自薄索引，省掉一次分词
+      const tf = new Map();
+      for (let i = 0; i + 1 < pairs.length; i += 2) tf.set(String(pairs[i]), num(pairs[i + 1], 0));
+      node._tf = tf;
+      this._attachLazyText(node, off, len);
+      this.nodes.set(node.id, node);
+      // 同一个节点的 tf 里 token 天然唯一，直接 push 即可（无需去重）
+      for (const tok of tf.keys()) {
+        const arr = byToken.get(tok);
+        if (arr) arr.push(node.id);
+        else byToken.set(tok, [node.id]);
+      }
+    }
+
+    // 批量建倒排与 df：df 就是该 token 的节点数
+    for (const [tok, arr] of byToken) {
+      this.postings.set(tok, new Set(arr));
+      this.df.set(tok, arr.length);
+    }
+
+    // 边：与 _loadEdges 同口径（端点缺失的边丢弃）
+    this.edgeMap.clear();
+    for (const rec of payload.edges) {
+      if (!Array.isArray(rec) || rec.length < 6) continue;
+      const a = String(rec[0]);
+      const b = String(rec[1]);
+      if (!a || !b || a === b) continue;
+      if (!this.nodes.has(a) || !this.nodes.has(b)) continue;
+      const lo = a < b ? a : b;
+      const hi = a < b ? b : a;
+      this.edgeMap.set(edgeKey(lo, hi), {
+        a: lo,
+        b: hi,
+        w: clamp(num(rec[2], 1), 0.01, 10),
+        kind: dynamics.isValidEdgeKind(rec[3]) ? rec[3] : EDGE_KIND.SEMANTIC,
+        lastFired: num(rec[4], Date.now()),
+        fireCount: num(rec[5], 1),
+      });
+    }
+    for (const e of this.edgeMap.values()) this._applyEdgeToAdj(e);
+    this._dfVersion++;
+
+    // 计数器与元信息：与 index.json 路径同形状，后面 init() 复用同一段逻辑
+    this._indexMeta = {
+      app: APP,
+      indexVersion: INDEX_VERSION,
+      builtAt: payload.builtAt,
+      nodes: this.nodes.size,
+      edges: this.edgeMap.size,
+      tokens: this.postings.size,
+      trace: payload.trace,
+      traceSeq: payload.traceSeq,
+      recallTotal: payload.recallTotal,
+      lastConsolidateAt: payload.lastConsolidateAt,
+      lastTickAt: payload.lastTickAt,
+    };
+    // 薄索引是权威，无需因为 index.json 陈旧就重写 19MB 快照
+    this._indexDirty = false;
+    this._writesSinceIndex = 0;
+    this._thinDirty = false;
+  }
+
+  /**
+   * 给节点装上惰性 text：首次访问才按偏移去 nodes.jsonl 读那一行。
+   * 用 getter 而不是改写所有调用点——dynamics / fragments / extract 等模块
+   * 都直接用 node.text，装 getter 后它们无需任何改动就自动享受懒加载。
+   * @param {any} node
+   * @param {number} off 行在文件里的字节偏移
+   * @param {number} len 行的字节长度（不含换行）
+   */
+  _attachLazyText(node, off, len) {
+    Object.defineProperty(node, '_off', { value: off, writable: true, enumerable: false, configurable: true });
+    Object.defineProperty(node, '_len', { value: len, writable: true, enumerable: false, configurable: true });
+    Object.defineProperty(node, '_mem', { value: this, enumerable: false, configurable: true });
+    Object.defineProperty(node, '_textCache', { value: null, writable: true, enumerable: false, configurable: true });
+    Object.defineProperty(node, '_lazyText', { value: true, writable: true, enumerable: false, configurable: true });
+    Object.defineProperty(node, 'text', {
+      enumerable: true,
+      configurable: true,
+      get: thinTextGetter,
+      set: thinTextSetter,
+    });
+  }
+
+  /**
+   * 按字节区间读一行原文。失败返回空串——记忆读盘失败不应该让召回整体报错。
+   * @param {number} off
+   * @param {number} len
+   * @returns {string}
+   */
+  _readTextAt(off, len) {
+    if (!Number.isFinite(off) || !Number.isFinite(len) || off < 0 || len <= 0) return '';
+    let buf;
+    try {
+      const fd = fs.openSync(this.fileNodes, 'r');
+      try {
+        buf = Buffer.allocUnsafe(len);
+        const n = fs.readSync(fd, buf, 0, len, off);
+        buf = n === len ? buf : buf.subarray(0, n);
+      } finally {
+        fs.closeSync(fd);
+      }
+    } catch (err) {
+      this._log('warn', `原文读取失败 off=${off} len=${len}: ${err.message}`);
+      return '';
+    }
+    try {
+      const rec = JSON.parse(buf.toString('utf8'));
+      return cleanText(rec && typeof rec.text === 'string' ? rec.text : '').slice(0, MAX_TEXT);
+    } catch {
+      return '';
+    }
+  }
+
+  /**
+   * 一次性把全部原文读回内存（压缩/导出/需要全量正文时用）。
+   * 单次顺序读比逐节点 pread 快一个数量级。
+   * @returns {number} 回填的节点数
+   */
+  _hydrateAll() {
+    if (!this._thin) return 0;
+    // 只处理真正「惰性」的节点：全量加载模式下节点本来就有 text，不该再读一遍盘
+    let lazy = 0;
+    for (const n of this.nodes.values()) {
+      if (n._lazyText && n._textCache == null) lazy++;
+    }
+    if (!lazy) return 0;
+    let buf;
+    try {
+      buf = fs.readFileSync(this.fileNodes);
+    } catch {
+      return 0;
+    }
+    let start = 0;
+    let filled = 0;
+    for (let i = 0; i <= buf.length; i++) {
+      if (i !== buf.length && buf[i] !== 0x0a) continue;
+      if (i > start) {
+        const s = buf.toString('utf8', start, i).trim();
+        if (s) {
+          try {
+            const o = JSON.parse(s);
+            const n = o && this.nodes.get(String(o.id));
+            if (n && n._lazyText && n._textCache == null) {
+              n.text = cleanText(typeof o.text === 'string' ? o.text : '').slice(0, MAX_TEXT);
+              filled++;
+            }
+          } catch {
+            /* 坏行跳过：全量重建路径也会记 badLines */
+          }
+        }
+      }
+      start = i + 1;
+    }
+    return filled;
+  }
+
+  /** 墓碑数：_raw 未加载时用薄索引里持久化的值 */
+  _countTombstones() {
+    if (!this._rawLoaded) return this._tombstones;
+    let n = 0;
+    for (const raw of this._raw.values()) if (raw && raw.deleted) n++;
+    return n;
+  }
+
+  /**
+   * 按需把 nodes.jsonl 全量读进 _raw（含墓碑）。
+   * 只有 exportAll({includeDeleted:true}) 这类"要全部原始记录"的场景才需要。
+   */
+  _ensureRawLoaded() {
+    if (this._rawLoaded) return;
+    this._raw.clear();
+    readJsonl(this.fileNodes, (obj) => {
+      if (obj && typeof obj === 'object' && obj.id != null) this._raw.set(String(obj.id), obj);
+    });
+    this._rawLoaded = true;
+  }
+
+  /**
+   * 落薄索引快照。
+   * 只写骨架：元数据 + 词频 + 原文偏移 + 边表，绝不写原文。
+   */
+  _writeThinIndex() {
+    const sizeOf = (f) => {
+      try {
+        return fs.statSync(f).size;
+      } catch {
+        return 0;
+      }
+    };
+    const nodes = [];
+    for (const n of this.nodes.values()) {
+      const tfPairs = [];
+      if (n._tf) for (const [tok, c] of n._tf) tfPairs.push(tok, c);
+      nodes.push([
+        n.id,
+        n.kind,
+        n.tags || [],
+        // 薄索引是缓存，必须无损：这里绝不做 round()。
+        // 曾经把 importance/stability/act/w 四舍五入到 4 位，导致召回分数在
+        // 第 4~5 位小数上与全量路径不一致（graphFactor 用了被截断的边权重）。
+        n.importance,
+        n.ts,
+        n.source || 'unknown',
+        n.meta || {},
+        n.access || 0,
+        n.lastAccessAt || n.ts,
+        n.dormant ? 1 : 0,
+        n.createdAt || n.ts,
+        n.layer || dynamics.layerOf(n.kind),
+        num(n.stability, 1),
+        n.archived ? 1 : 0,
+        n.archivedAt || 0,
+        num(n.act, 0),
+        n.actAt || 0,
+        Number.isFinite(n._off) ? n._off : -1,
+        Number.isFinite(n._len) ? n._len : -1,
+        tfPairs,
+        n.vec && n.vec.length ? n.vec : 0,
+      ]);
+    }
+    const edges = [];
+    for (const e of this.edgeMap.values()) {
+      // 同样无损：边权重直接影响 graphFactor
+      edges.push([e.a, e.b, e.w, e.kind, e.lastFired, e.fireCount]);
+    }
+    const payload = {
+      app: APP,
+      indexVersion: INDEX_VERSION,
+      thinVersion: THIN_VERSION,
+      builtAt: new Date().toISOString(),
+      dir: this.dir,
+      nodeBytes: sizeOf(this.fileNodes),
+      edgeBytes: sizeOf(this.fileEdges),
+      nodeLines: this._nodeLines,
+      edgeLines: this._edgeLines,
+      tombstones: this._countTombstones(),
+      trace: this._traceLines,
+      traceSeq: this._traceSeq,
+      recallTotal: this._recallTotal,
+      lastConsolidateAt: this._lastConsolidateAt,
+      lastTickAt: this._lastTickAt,
+      nodes,
+      edges,
+    };
+    atomicWrite(this.fileThin, JSON.stringify(payload));
+    this._thinDirty = false;
+    this._thin = true;
+  }
+
+  // -------------------------------------------------------------------------
   // 内部：索引
   // -------------------------------------------------------------------------
 
@@ -1873,10 +2404,16 @@ class NebulaMemory {
 
   _appendNode(n) {
     const rec = this._publicNode(n);
-    appendLine(this.fileNodes, rec);
+    const pos = appendLine(this.fileNodes, rec);
+    // 记下这一行的位置：薄索引写盘时要用它做原文懒加载
+    if (pos) {
+      Object.defineProperty(n, '_off', { value: pos.off, writable: true, enumerable: false, configurable: true });
+      Object.defineProperty(n, '_len', { value: pos.len, writable: true, enumerable: false, configurable: true });
+    }
     this._raw.set(n.id, rec);
     this._nodeLines++;
     this._writesSinceIndex++;
+    this._thinDirty = true;
     this._scheduleAutoCompact();
   }
 
@@ -2052,6 +2589,7 @@ class NebulaMemory {
     }
     this._flushPending();
     this._writeIndexSnapshot();
+    this._writeThinIndex();
     this._log('info', `snapshot dir=${this.dir} nodes=${this.nodes.size} onDiskBefore=${onDisk} compacted=${needCompact}`);
     return { ok: true, nodes: this.nodes.size, compacted: needCompact };
   }
@@ -2110,10 +2648,23 @@ class NebulaMemory {
   _maybeCompact() {
     const nodeLimit = Math.max(200, Math.floor(this.nodes.size * this.opts.compactionRatio));
     if (this._compactNodesNow || this._nodeLines > nodeLimit) {
+      // 压缩要写完整正文：薄索引模式下先把原文一次性读回（单次顺序读），
+      // 否则 _publicNode 会逐条触发 pread，几千个节点就是几千次磁盘寻道。
+      if (this._thin) this._hydrateAll();
       const lines = [];
-      for (const n of this.nodes.values()) lines.push(JSON.stringify(this._publicNode(n)));
+      // 重写后所有偏移失效，顺手按新布局重算，薄索引就不用再等下次重建
+      let off = 0;
+      for (const n of this.nodes.values()) {
+        const line = JSON.stringify(this._publicNode(n));
+        const len = Buffer.byteLength(line, 'utf8');
+        Object.defineProperty(n, '_off', { value: off, writable: true, enumerable: false, configurable: true });
+        Object.defineProperty(n, '_len', { value: len, writable: true, enumerable: false, configurable: true });
+        off += len + 1; // +1：行尾换行
+        lines.push(line);
+      }
       atomicWrite(this.fileNodes, lines.length ? lines.join('\n') + '\n' : '');
       this._nodeLines = lines.length;
+      this._thinDirty = true;
       this._log('info', `compacted nodes.jsonl -> ${lines.length} lines`);
     }
     const edgeLimit = Math.max(200, Math.floor(this.edgeMap.size * this.opts.compactionRatio));
@@ -2398,7 +2949,7 @@ class NebulaMemory {
       layers[layer] = (layers[layer] || 0) + 1;
       stabilitySum += num(n.stability, 1);
     }
-    const tombstones = Array.from(this._raw.values()).filter((raw) => raw && raw.deleted).length;
+    const tombstones = this._countTombstones();
     return {
       nodes: this.nodes.size,
       edges: this.edgeMap.size,
