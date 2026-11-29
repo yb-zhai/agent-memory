@@ -43,7 +43,7 @@ const DATA_DIR = path.resolve(
 
 const SERVER_INFO = {
   name: 'agent-memory',
-  version: '1.2.0',
+  version: '1.2.4',
 }
 
 // MCP 协议版本（当前规范）
