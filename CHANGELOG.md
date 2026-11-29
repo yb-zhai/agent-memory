@@ -10,6 +10,22 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.2.1](https://github.com/yb-zhai/agent-memory/compare/v2.2.0...v2.2.1) (2026-11-29)
+
+### Fixed
+
+* **store:** 薄索引被旧视图进程写坏，导致重启后看不到别人新写的记忆 ([a96e9b0](https://github.com/yb-zhai/agent-memory/commit/a96e9b062e50d9d4a020a9ecbdec7bf3db84e28a))
+
+### Docs
+
+* 版本表同步到 2.2.0 ([a09e565](https://github.com/yb-zhai/agent-memory/commit/a09e565e40497154c24bf2d101b2d256916a514c))
+* 分清「同机多客户端共用」与「多人/多机共享」两种含义 ([9b83636](https://github.com/yb-zhai/agent-memory/commit/9b8363623134ec72444e56064a1edab51b0d0f79))
+* 给 2026-11-21 的旧架构分析加「历史文档」横幅 ([2d0250d](https://github.com/yb-zhai/agent-memory/commit/2d0250da919e57319e60359b2798e41688a8768a))
+* 新增「10 条图文说明」一页海报，替换截图章节的 TODO ([859b0a5](https://github.com/yb-zhai/agent-memory/commit/859b0a5a725f911024894e056a69c9346d6273e0))
+* **readme:** 合并重复的版本说明，统一多 Agent 共享与产品定位的措辞 ([bd73968](https://github.com/yb-zhai/agent-memory/commit/bd739688e53eaa382f2be95c2a458aabea351041))
+* **readme:** 头部加产品定位章节，修正与实现不符的旧描述 ([737b5e4](https://github.com/yb-zhai/agent-memory/commit/737b5e48ad991b78d35d91408e2139b93dbf337e))
+* **roadmap:** 修掉「168 KB 极简架构」这个过期数字 ([f8ae1fd](https://github.com/yb-zhai/agent-memory/commit/f8ae1fdf27540d254f8f9e3a52a7c778b653594a))
+
 ## [2.2.0](https://github.com/yb-zhai/agent-memory/compare/v2.1.1...v2.2.0) (2026-11-29)
 
 ### Added
