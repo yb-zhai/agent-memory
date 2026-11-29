@@ -10,6 +10,26 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.1.0](https://github.com/yb-zhai/agent-memory/compare/v2.0.4...v2.1.0) (2026-11-29)
+
+### Added
+
+* **memory:** 薄索引 index.thin.json，冷启动 2.4s → 0.8s ([ebfaa76](https://github.com/yb-zhai/agent-memory/commit/ebfaa7671fdfdf9ac41ac767298ba1a0b9555f5c))
+
+### Changed
+
+* 移除误提交到本仓库的 WorkBuddy 封面与评测 PPT ([a657d7d](https://github.com/yb-zhai/agent-memory/commit/a657d7d9ad834ea3b5bd5ba45cd606afca2bccbb))
+
+### Docs
+
+* 版本表同步到 2.0.4 ([63e787f](https://github.com/yb-zhai/agent-memory/commit/63e787f22b175437dfa6fb7117ba0740efa62780))
+* 版本线 4→5，WorkBuddy 版 MCP 正式入表 ([b0d4347](https://github.com/yb-zhai/agent-memory/commit/b0d4347109f2128d06ea5243419639e360c4f58e))
+* 补齐署名与仓库地址，并把规范写进 CONTRIBUTING ([0c8dc77](https://github.com/yb-zhai/agent-memory/commit/0c8dc7721ed434dc141f715ac0f95a13959e898a))
+* 接入方式补 WorkBuddy 版 MCP 一条 ([35788c4](https://github.com/yb-zhai/agent-memory/commit/35788c4c8bc66dbd463c9dfec30ead2548ffe27f))
+* 修正评测 PPT 中「导入水位为 0」的事实错误 ([6f3c426](https://github.com/yb-zhai/agent-memory/commit/6f3c4260d10e22c0b235a68994da8c55006a8d2b))
+* 增加 WorkBuddy 连接器封面图与 15 页客户端评测 PPT ([da70787](https://github.com/yb-zhai/agent-memory/commit/da7078721a9dd8ac7e5eb70d906fe6d6058585d3))
+* README 移除 WorkBuddy 详细说明，只留版本线一行与链接 ([d4ee372](https://github.com/yb-zhai/agent-memory/commit/d4ee3725171ed8d7f20eb226020dfb4886cb8a62))
+
 ## [2.0.4](https://github.com/yb-zhai/agent-memory/compare/v2.0.3...v2.0.4) (2026-11-26)
 
 ### Fixed
