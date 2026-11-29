@@ -53,6 +53,12 @@ const PROTOCOL_VERSION = '2024-11-05'
 // 可选参数：不传 namespace 时走原来的 DATA_DIR 单库（完全向后兼容）；
 // 传了则用 DATA_DIR/__ns__/<name> 子目录，各库互不干扰。
 const NS_ROOT = path.join(DATA_DIR, '__ns__')
+
+// 引擎选项：只暴露多进程场景真正需要的那个开关。
+// NEBULA_WATCH_EXTERNAL_WRITES=1 → 每次 recall 前增量吸收别的进程刚写入的行（默认关）。
+const ENGINE_OPTS = {
+  watchExternalWrites: process.env.NEBULA_WATCH_EXTERNAL_WRITES === '1',
+}
 const memCache = new Map() // namespace -> NebulaMemory 实例
 
 function normalizeNamespace(ns) {
@@ -68,7 +74,7 @@ async function getMemory(ns) {
   if (ns == null) return null // 调用方改用默认单库实例
   if (!memCache.has(ns)) {
     const dir = path.join(NS_ROOT, ns)
-    const m = new NebulaMemory({ dir, log: () => {} })
+    const m = new NebulaMemory({ dir, log: () => {}, options: ENGINE_OPTS })
     await m.init()
     memCache.set(ns, m)
   }
@@ -230,7 +236,7 @@ async function main() {
   }
 
   // 默认单库实例（不传 namespace 时用），保持与旧版完全一致的行为。
-  const defaultMem = new NebulaMemory({ dir: DATA_DIR, log: () => {} })
+  const defaultMem = new NebulaMemory({ dir: DATA_DIR, log: () => {}, options: ENGINE_OPTS })
   await defaultMem.init()
 
   readStdinLines(async (line) => {
