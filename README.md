@@ -496,7 +496,21 @@ NEBULA_DATA_DIR（同一个库目录）
 >
 > **不想重启？** 打开下面那个开关就行（代价是每次召回多一次 `stat`）。
 
-### 不想重启就看到对方的新写入：`watchExternalWrites`
+```json
+{
+  "mcpServers": {
+    "nebula-memory": {
+      "command": "npx",
+      "args": ["-y", "nebula-memory-mcp@latest"],
+      "env": { "NEBULA_DATA_DIR": "/path/共享的记忆目录" }
+    }
+  }
+}
+```
+
+> 每个客户端的 MCP 配置里填**相同的 `NEBULA_DATA_DIR`**，就是共享同一份记忆。
+
+#### 不想重启就看到对方的新写入：`watchExternalWrites`
 
 默认**关**。打开后，每次 `recall` 前会检查 `nodes.jsonl` / `edges.jsonl` 是否比本进程已知的长：
 
@@ -513,6 +527,15 @@ NEBULA_DATA_DIR（同一个库目录）
 NEBULA_WATCH_EXTERNAL_WRITES=1 npx -y nebula-memory-mcp
 ```
 
+就是在上面那份配置的 `env` 里多加一行：
+
+```json
+"env": {
+  "NEBULA_DATA_DIR": "/path/共享的记忆目录",
+  "NEBULA_WATCH_EXTERNAL_WRITES": "1"
+}
+```
+
 ```js
 // 直接用引擎时
 const mem = new NebulaMemory({ dir, options: { watchExternalWrites: true } })
@@ -520,29 +543,21 @@ const mem = new NebulaMemory({ dir, options: { watchExternalWrites: true } })
 
 > ⚠️ **这个开关只对「多 agent / 多进程共用同一目录」有意义。**
 > **单进程内的读写本来就是实时的**（写完立刻能召回，不需要任何开关），
-> 打开它只是让每次召回多一次文件 `stat`。单个客户端自己用，别开。
+> 打开它只是让每次召回多一次文件 `stat`。单个客户端自己用，**别开**。
 
-**并发同时写是安全的**：每次追加都是 `O_APPEND`，写入位置用「写完后的大小 − 本行字节数」确定
-（不是写前 `stat`，那样并发会算错偏移）；并且**观察到过外部追加的进程不会再写薄索引** ——
-它的节点视图是残缺的，写出去会变成「大小对、行数少」的假索引，把别人的行静默吞掉。
-薄索引校验也同时比对**字节数与行数**，两者任一不符就全量重建。
+#### 多个进程同时写的注意点
 
-回归用例：`scripts/check-watch-external.mjs`（开关四种情形）、
-`scripts/check-concurrent-writes.mjs`（3 进程 × 60 条并发写，验不丢行、偏移正确）。
+并发写本身是**安全**的（不会写坏行、不会互相覆盖），但这几条要知道：
 
-```json
-{
-  "mcpServers": {
-    "nebula-memory": {
-      "command": "npx",
-      "args": ["-y", "nebula-memory-mcp@latest"],
-      "env": { "NEBULA_DATA_DIR": "/path/共享的记忆目录" }
-    }
-  }
-}
-```
+| 注意点 | 实现上的保证 |
+|---|---|
+| **每行追加是原子的** | `O_APPEND` 打开，**写完再定位**（起点 = 写完后大小 − 本行字节数）。旧实现「写前 `stat`」在并发下会算错偏移，薄索引懒加载就会读到别人那行的原文 |
+| **薄索引不会被残缺视图写坏** | 观察到过外部追加的进程**不再写薄索引**；薄索引校验同时比**字节数与行数**，任一不符就全量重建 |
+| **别在别人正在写时跑压缩**（`compact` / 插件侧的自动压实） | 压缩会重写整个 JSONL，让其它进程的字节偏移全部失效。它们会检测到「文件变小 → 全量重载」，但那一瞬间读到的是旧视图。**要压缩就先停掉其它写者** |
+| **推荐用法：单一写者 + 其它读** | 让一个主客户端负责写、其余开 `watchExternalWrites` 只读，最省心。真要多个同时写，上面的机制能保证不丢数据，但实时性仍取决于各自是否开开关 |
 
-> 每个客户端的 MCP 配置里填**相同的 `NEBULA_DATA_DIR`**，就是共享同一份记忆。
+回归用例：`scripts/check-watch-external.mjs`（开关四情形）、
+`scripts/check-concurrent-writes.mjs`（3 进程 × 60 条并发写：不丢行、每行合法 JSON、偏移正确）。
 
 **几点说明**：
 
