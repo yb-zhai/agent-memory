@@ -1,0 +1,262 @@
+<!--
+  10 条图文说明（v2.2.0 起）
+  重新渲染（Edge 无头）：
+    msedge.exe --headless=new --disable-gpu --hide-scrollbars \
+      --force-device-scale-factor=1 --window-size=1500,2410 \
+      --screenshot="docs\10条图文说明.png" "file:///<绝对路径>/docs/10条图文说明.html"
+  画幅固定 1500×2410：改文案后如果某张卡片放不下，调 .card 的 height 与 body 的 height 要一起改。
+-->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Nebula Memory · 10 条图文说明</title>
+<style>
+  :root{
+    --bg:#070b16; --card:#0e1730; --line:#1e2d52; --txt:#dbe7f3; --dim:#8ea3c8; --dim2:#5f7398;
+    --loc:#22d3ee; --hs:#fbbf24; --ok:#34d399; --pink:#f472b6; --violet:#c084fc;
+    --mono:Consolas,'SFMono-Regular','Liberation Mono',monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:1500px;height:2410px;overflow:hidden}
+  body{
+    background:
+      radial-gradient(1100px 620px at 12% -8%,#12224a 0%,transparent 58%),
+      radial-gradient(900px 560px at 102% 0%,#2a1a10 0%,transparent 52%),
+      radial-gradient(900px 700px at 50% 110%,#0d1f3a 0%,transparent 60%),
+      var(--bg);
+    color:var(--txt);font-family:'Segoe UI','Microsoft YaHei',system-ui,sans-serif;
+    padding:44px 60px 40px;
+  }
+  header{text-align:center;padding-bottom:26px;border-bottom:1px solid var(--line);margin-bottom:30px}
+  header h1{font-size:40px;letter-spacing:1px;
+    background:linear-gradient(90deg,var(--loc),#e8eef7 48%,var(--hs));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  header .sub{color:var(--dim);font-size:17px;margin-top:10px}
+  header .meta{color:var(--dim2);font-size:13px;margin-top:8px;font-family:var(--mono)}
+  header .meta b{color:var(--loc)}
+
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:22px 30px}
+  .card{
+    position:relative;background:linear-gradient(180deg,rgba(20,36,72,.72),rgba(12,20,40,.72));
+    border:1px solid var(--line);border-radius:16px;padding:22px 24px 20px;height:400px;overflow:hidden;
+  }
+  .card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;border-radius:16px 0 0 16px;
+    background:linear-gradient(180deg,var(--loc),transparent)}
+  .card.hs::before{background:linear-gradient(180deg,var(--hs),transparent)}
+  .card.ok::before{background:linear-gradient(180deg,var(--ok),transparent)}
+  .no{font-family:var(--mono);font-size:12px;color:var(--dim2);letter-spacing:2px}
+  .card h2{font-size:22px;margin:4px 0 2px;letter-spacing:.3px}
+  .card .tag{display:inline-block;font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:20px;
+    border:1px solid var(--line);color:var(--loc);margin-bottom:12px}
+  .card.hs .tag{color:var(--hs)}
+  .card.ok .tag{color:var(--ok)}
+  .card ul{list-style:none}
+  .card li{font-size:15.5px;line-height:1.62;color:#c6d6ee;margin-bottom:7px;padding-left:16px;position:relative}
+  .card li::before{content:'·';position:absolute;left:2px;color:var(--loc);font-weight:700}
+  .card.hs li::before{color:var(--hs)}
+  .card.ok li::before{color:var(--ok)}
+  .card li b{color:#fff;font-weight:600}
+  .card li code,.card .kv code{font-family:var(--mono);font-size:13.5px;color:#9ef0ff;
+    background:rgba(34,211,238,.09);padding:1px 5px;border-radius:4px}
+  .card.hs li code{color:#ffe0a3;background:rgba(251,191,36,.10)}
+  .metric{margin-top:10px;display:flex;gap:10px}
+  .metric div{flex:1;background:rgba(4,10,22,.55);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+  .metric .v{font-family:var(--mono);font-size:19px;color:var(--loc);font-weight:700}
+  .card.hs .metric .v{color:var(--hs)}
+  .card.ok .metric .v{color:var(--ok)}
+  .metric .k{font-size:11.5px;color:var(--dim2);margin-top:2px}
+  .two{display:flex;gap:14px}
+  .two>div{flex:1;background:rgba(4,10,22,.5);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .two .h{font-size:12.5px;font-family:var(--mono);color:var(--dim2);margin-bottom:6px}
+  .two p{font-size:14.5px;line-height:1.55;color:#c6d6ee}
+  .two .yes .h{color:var(--ok)}
+  .two .no2 .h{color:var(--pink)}
+  footer{margin-top:26px;text-align:center;color:var(--dim2);font-size:12.5px;font-family:var(--mono)}
+  footer b{color:var(--dim)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Nebula Memory · 10 条图文说明</h1>
+  <div class="sub">零依赖 · 纯本地 · 可视化的 Agent 记忆系统 —— 一页看懂它做什么、怎么做到、边界在哪</div>
+  <div class="meta">v2.2.0 · 2026-11-30 · 数据来源：本机实测（2.4 万节点真实库） · <b>github.com/yb-zhai/agent-memory</b></div>
+</header>
+
+<div class="grid">
+
+  <div class="card">
+    <div class="no">01 / POSITIONING</div>
+    <h2>产品定位：记忆的地基，不是装修队</h2>
+    <div class="tag">解决非结构化文本的快速检索</div>
+    <ul>
+      <li>对话、纪要、研报、代码片段 → 存在本机、召回在毫秒级</li>
+      <li><b>不是</b>数据库：没有 SQL、事务、多租户；<b>不是</b>云端记忆中台</li>
+      <li>三类人最合适：离线/内网、成本敏感、要看得见机制</li>
+      <li>换电脑同步、多人权限 → 请用云托管记忆服务</li>
+    </ul>
+    <div class="metric">
+      <div><div class="v">0</div><div class="k">运行时依赖</div></div>
+      <div><div class="v">0</div><div class="k">检索侧 Token 成本</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="no">02 / RECALL</div>
+    <h2>四臂召回：不靠模型也能找准</h2>
+    <div class="tag">词法 · 激活 · 图扩散 · 画像</div>
+    <ul>
+      <li><b>词法</b>：TF-IDF 倒排，<code>布署→部署</code> 这类错别字有拼音纠错</li>
+      <li><b>激活</b>：FSRS 式遗忘曲线，近期/热点自动加权</li>
+      <li><b>图扩散</b>：沿记忆边 2 跳扩散，关联节点被带出来</li>
+      <li><b>画像</b>：只在与问题共享主题词时加成，不污染无关提问</li>
+    </ul>
+    <div class="metric">
+      <div><div class="v">99.8%</div><div class="k">LongMemEval Recall@5</div></div>
+      <div><div class="v">0.9497</div><div class="k">MRR</div></div>
+    </div>
+  </div>
+
+  <div class="card ok">
+    <div class="no">03 / THIN INDEX</div>
+    <h2>薄索引：冷启动 2.9 倍</h2>
+    <div class="tag">v2.1.0 · 胖数据与检索骨架分离</div>
+    <ul>
+      <li><code>nodes.jsonl</code> 存全文（28.7 MB）—— 唯一事实来源</li>
+      <li><code>index.thin.json</code> 存元数据 + 词频 + <b>字节偏移</b>，不含原文（20.4 MB）</li>
+      <li>启动只读薄索引；<code>node.text</code> 是惰性 getter，用到才按偏移读那一行</li>
+      <li>打分路径零磁盘读；偏移校验失败自动回退全量重建</li>
+    </ul>
+    <div class="metric">
+      <div><div class="v">2.38s → 0.82s</div><div class="k">冷启动（2.9×）</div></div>
+      <div><div class="v">20.4 MB</div><div class="k">薄索引体积</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="no">04 / PII</div>
+    <h2>写入前脱敏：密钥不落盘</h2>
+    <div class="tag">v2.2.0 · 11 类高置信模式</div>
+    <ul>
+      <li>覆盖：<code>sk-</code> / <code>AIza</code> / <code>AKIA</code> / <code>ghp_</code> / Bearer / PEM 私钥 / 密码 / 手机号 / 身份证 / 邮箱</li>
+      <li>时机：<b>算词频之前</b>（否则原文进倒排）+ <b>长文分块之前</b>（否则私钥被切断）</li>
+      <li>替换为 <code>[REDACTED:type]</code>，周边语义仍可被召回</li>
+      <li><code>meta.redacted</code> 只记类型不记原值，可审计；可关：<code>redact:'off'</code></li>
+    </ul>
+    <div class="metric">
+      <div><div class="v">27+27</div><div class="k">单测 + 端到端全过</div></div>
+      <div><div class="v">0</div><div class="k">薄索引残留原文</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="no">05 / LONG TEXT</div>
+    <h2>长文不截断：6316 字零丢失</h2>
+    <div class="tag">切块入库 · 块间连边 · docId 聚合</div>
+    <ul>
+      <li>优先级：<b>段落</b>（<code>\n\n</code>）→ <b>句子</b>（<code>。！？；</code>）→ 字符硬切兜底</li>
+      <li>每块 ≤ 2000 字；贪心合并按实际长度判断，绝不丢片段</li>
+      <li>块间连 <code>semantic</code> 边 + 带 <code>docId</code>，可整篇聚合</li>
+      <li>同一篇的相邻块跳过去重 —— 否则整篇被压成一条</li>
+    </ul>
+    <div class="metric">
+      <div><div class="v">4 块</div><div class="k">6316 字实测切块</div></div>
+      <div><div class="v">100%</div><div class="k">字数保留</div></div>
+    </div>
+  </div>
+
+  <div class="card hs">
+    <div class="no">06 / DUAL ENGINE</div>
+    <h2>双引擎：各出一路，RRF 融合</h2>
+    <div class="tag">本地四臂 ＋ Hindsight 语义层</div>
+    <ul>
+      <li><b>A 本地</b>：词面、近期/热点、毫秒级、零成本、永远在</li>
+      <li><b>B Hindsight</b>：LLM 事实抽取 + 向量，跨表述/时序/全量历史</li>
+      <li>两者<b>平级并行</b>，各出候选再由 RRF 合并成一次结果</li>
+      <li>关掉任何一套，另一套都能独立完成召回</li>
+    </ul>
+    <div class="metric">
+      <div><div class="v">93.0%</div><div class="k">融合 Recall@20（vs 本地 87%）</div></div>
+      <div><div class="v">0.863</div><div class="k">融合 MRR</div></div>
+    </div>
+  </div>
+
+  <div class="card ok">
+    <div class="no">07 / DEGRADATION</div>
+    <h2>降级不撒谎：掉了就说掉了</h2>
+    <div class="tag">三态自检 · 30 秒自动升降级</div>
+    <ul>
+      <li>每 30 秒探测 B：<b>端口 / API / LLM 真跑一次 dry-run</b> 三项全过才算可用</li>
+      <li>不可用 → 自动退回 A only，<b>对话不中断</b>，无需重启</li>
+      <li>面板徽标如实显示 <code>local</code> / <code>hybrid</code>，不伪造数据</li>
+      <li>取不到的字段显示 <code>—</code>，不填 0</li>
+    </ul>
+    <div class="metric">
+      <div><div class="v">30s</div><div class="k">探测周期</div></div>
+      <div><div class="v">0</div><div class="k">人工干预步骤</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="no">08 / DATA FLOW</div>
+    <h2>两条链：写入与读取</h2>
+    <div class="tag">原子写 tmp+rename · 全本地</div>
+    <div class="two" style="margin-top:6px">
+      <div class="yes">
+        <div class="h">写入链</div>
+        <p>清洗 → <b>脱敏</b> → 长文分块 → 算词频 → 追加 <code>nodes.jsonl</code> → 更新薄索引</p>
+      </div>
+      <div class="no2">
+        <div class="h">读取链</div>
+        <p>读薄索引 → 四臂打分 → RRF 融合 → 取 top-K → <b>按偏移读原文</b></p>
+      </div>
+    </div>
+    <ul style="margin-top:12px">
+      <li>同 id 覆盖 + tombstone；压缩在写入放大时自动触发</li>
+      <li><code>trace.jsonl</code> 留最近 200 条召回轨迹，便于复盘</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="no">09 / SCALE</div>
+    <h2>体积与性能：真实库实测</h2>
+    <div class="tag">单机 · 单写者 · 内存驻留</div>
+    <ul>
+      <li>召回 <b>p50 ≈ 13ms / p90 50ms</b>（2.4 万节点，纯内存计算）</li>
+      <li>10 万条 <b>319ms</b> / 50 万条 <b>1.75s</b>；内存约 7.4 KB/节点</li>
+      <li>冷启动近似线性：每 10 万节点约 10 秒（薄索引已压到 0.82s@2.4万）</li>
+      <li>&gt;10 万建议按项目分库；&gt;50 万上双引擎，本地退为缓存层</li>
+    </ul>
+    <div class="metric">
+      <div><div class="v">13ms</div><div class="k">召回 p50</div></div>
+      <div><div class="v">7.4KB</div><div class="k">每节点内存</div></div>
+    </div>
+  </div>
+
+  <div class="card hs">
+    <div class="no">10 / BOUNDARY</div>
+    <h2>适用边界：哪些该换别的</h2>
+    <div class="tag">硬塞会破坏「零依赖 / 可断网」</div>
+    <div class="two" style="margin-top:4px">
+      <div class="yes">
+        <div class="h">✅ 用它</div>
+        <p>个人跨会话记忆 · 离线内网 · 成本敏感 · 要可视化 · 敏感信息入库前脱敏</p>
+      </div>
+      <div class="no2">
+        <div class="h">❌ 换别的</div>
+        <p>跨设备同步 → 同步盘/云记忆 · 多人权限 → PG 或云 · 微秒级 Tick → ClickHouse · 多模态 → 外部转文字</p>
+      </div>
+    </div>
+    <ul style="margin-top:12px">
+      <li>多台机器共享语义层：hybrid + 局域网 Hindsight（本地库仍各自）</li>
+      <li>纯语义召回（一个关键词都不沾）：开 hybrid</li>
+    </ul>
+  </div>
+
+</div>
+
+<footer>
+  Nebula Memory · <b>零依赖 · 纯本地 · 断网可用</b> · MIT · 记忆刻在本地，数据自己掌控
+</footer>
+</body>
+</html>
