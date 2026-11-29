@@ -85,9 +85,11 @@ const RULES = [
     //   3. 值里**必须含数字或符号** —— 这样 "password resetting" 这种英文短语不会被误伤
     // 2026-11-29 补：真实库里发现「帐号yb0758@139.com 密码 ybzhai102058」明文落盘，
     // 且真实写法没有「是/冒号」分隔，所以分隔符必须可选。
-    re: /((?:密码|口令|password|passwd|pwd)\s*(?:是|为|[:：=])?\s*)((?=[^\s\u4e00-\u9fa5]{6,})(?=[^\s]*[\d!@#$%^&*_+=.,-])[^\s\u4e00-\u9fa5]{6,})/gi,
+    re: /((?:密码|口令|(?<![A-Za-z])(?:password|passwd|pwd)(?![A-Za-z]))\s*(?:是|为|[:：=])?\s*)((?![\[\(]REDACTED:)(?=[A-Za-z0-9`'"*\[(_-])(?=[^\s\u4e00-\u9fa5]{6,})(?=[^\s]*[\d!@#$%^&*_+=.,-])[^\s\u4e00-\u9fa5]{6,})/gi,
     why: '关键词 + 值形式的密码',
     keepPrefix: true,
+    // 尾部标点不参与替换（否则「新密码：`Zhai@2026`（已改）」会把「（」一起吞掉）
+    stripTrailing: /[、，。；：！？（）【】「」『』＜＞《》,.;:!?()\[\]{}｜|]+$/,
   },
   {
     type: 'email',
@@ -139,7 +141,12 @@ function redact(text, opts = {}) {
     if (mode === 'on') {
       // keepPrefix：只替换「值」那部分，保留「密码是 / password:」这类前缀，句子仍可读
       out = rule.keepPrefix
-        ? out.replace(rule.re, (_m, p1) => `${p1}${placeholder(rule.type)}`)
+        ? out.replace(rule.re, (_m, p1, p2) => {
+            const tail = rule.stripTrailing ? (p2.match(rule.stripTrailing) || [''])[0] : '';
+            const val = tail ? p2.slice(0, p2.length - tail.length) : p2;
+            if (!val) return _m; // 全是标点，不动
+            return `${p1}${placeholder(rule.type)}${tail}`;
+          })
         : out.replace(rule.re, placeholder(rule.type));
     }
   }

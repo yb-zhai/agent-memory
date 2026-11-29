@@ -101,7 +101,26 @@ console.log('\n【4】幂等（重复脱敏不会二次改坏）')
 {
   const once = pii.redact('key=sk-proj-AbCdEf1234567890XyZabcdefgh').text
   const twice = pii.redact(once).text
-  ok(once === twice, '二次调用结果不变', once)
+  ok(once === twice, 'api_key 二次调用结果不变', once)
+}
+{
+  // 密码规则是「保留前缀」式的，替换后的占位符本身可能再次被当成密码值 —— 这里守住
+  for (const s of ['密码 ybzhai102058', '新密码：`Zhai@2026`（已改）', 'password: hunter2，然后']) {
+    const once = pii.redact(s).text
+    const twice = pii.redact(once).text
+    ok(once === twice, `password 幂等：${s}`, once)
+  }
+}
+console.log('\n【4b】容易误伤的相邻场景')
+{
+  for (const s of [
+    '密码）、hs-abc.js、ar-test/、ver-x.py（见附件）', // 密码后是文件列表
+    'LimitBlankPasswordUse=0',
+    'PasswordNeverExpires=1',
+  ]) {
+    const r = pii.redact(s)
+    ok(r.hits === 0, `未改：${s}`, r.hits ? `误改 → ${r.text}` : '')
+  }
 }
 
 console.log('\n【5】可选择性关闭某类')
