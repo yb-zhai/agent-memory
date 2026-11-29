@@ -66,7 +66,9 @@
     "check:encoding:strict": "node scripts/check-encoding.mjs --strict",
     "check:encoding:all": "node scripts/check-encoding.mjs --all --strict",
     "check:readme-version": "node scripts/check-readme-version.mjs",
-    "check:readme-version:strict": "node scripts/check-readme-version.mjs --strict"
+    "check:readme-version:strict": "node scripts/check-readme-version.mjs --strict",
+    "check:downstream": "node scripts/check-downstream.mjs",
+    "check:downstream:strict": "node scripts/check-downstream.mjs --strict"
   },
   "dsh": {
     "bundle": {

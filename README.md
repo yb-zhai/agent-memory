@@ -38,6 +38,35 @@
 
 > ⚠️ 第 2 与第 4 条目前不一致（1.2.1 vs 1.2.0），不影响功能。详见[版本说明](#版本说明五条独立版本线别混淆)。
 
+**第 5 条（WorkBuddy 版）不在本仓库维护**：它是同一套引擎的下游副本，另立项目 <https://github.com/yb-zhai/nebula-workbuddy>。
+
+### 改引擎必须同步下游（四条线之间的依赖）
+
+`memory/` 与 `shared/` 是**引擎真源**，另外三个项目各持一份副本：
+
+| 下游 | 引擎路径 | 同步方式 |
+|---|---|---|
+| `nebula-memory-mcp` | `memory/*.cjs` | 人工对齐（新增模块要一起搬） |
+| `nebula-workbuddy-mcp` | `memory/*.cjs` | `node scripts/sync-engine.mjs`（它从 `nebula-memory-mcp` 同步） |
+| `desktop-agent` | `src/memory/*.js` | 独立 `.js` 分支，按需移植 |
+
+**上游改了 `memory/` 或 `shared/`（新增模块、行为变更、性能优化、修 bug），下游必须跟进。**
+
+改完先跑漂移检查，确认没有遗漏：
+
+```bash
+npm run check:downstream          # 列出每个下游与上游的文件差异
+npm run check:downstream:strict   # 有漂移就 exit 1（发版前务必跑）
+```
+
+> 完整规则（触发条件、四步同步动作、版本号怎么升、禁止事项）见
+> [`docs/下游同步规则.md`](docs/下游同步规则.md)。
+>
+> 这份规则是为了防止 2026-11-29 那次事故重演：上游加了薄索引，三份下游副本无人跟进；
+> 而就在同一天，`nebula-workbuddy-mcp` 发 1.0.3 时也漏改过 `mcp-server.mjs` 的 VERSION。
+> **同一类问题：改动分散在多个地方，没有机器校验，就只能靠人记得。**
+
+
 ### 接入方式：5 种用法，按你的身份选
 
 下文 [`## 安装 / 接入方式`](#安装--接入方式) 里按 1~4 展开，对照着看：
