@@ -40,7 +40,16 @@ const KNOWN_DOWNSTREAM_ONLY = new Set(['memory/index.mjs'])
 const DOWNSTREAMS = [
   { name: 'nebula-memory-mcp', root: path.join(PARENT, 'nebula-memory-mcp'), mode: '人工对齐' },
   { name: 'nebula-workbuddy-mcp', root: path.join(PARENT, 'nebula-workbuddy-mcp'), mode: 'sync-engine 同步' },
-  { name: 'desktop-agent', root: path.join(PARENT, 'desktop-agent'), mode: '按需移植（.js）', jsBranch: true },
+  {
+    name: 'desktop-agent',
+    root: path.join(PARENT, 'desktop-agent'),
+    mode: '按需移植（.js 独立分支）',
+    jsBranch: true,
+    // .js 分支与上游 .cjs 永远不可能哈希相等（不同扩展名、不同文件头、只保留需要的模块），
+    // 所以它只报「覆盖情况」，不计入 --strict 的漂移数 —— 否则 --strict 永远失败，
+    // 检查就失去了意义。是否跟移植需人判断，规则见 docs/下游同步规则.md。
+    informational: true,
+  },
 ]
 
 function sha256(file) {
@@ -130,11 +139,17 @@ console.log(`  比对目录：${DIRS.join(' / ')}，共 ${up.size} 个文件\n`)
 let driftTotal = 0
 for (const [ds, rows] of driftByProject) {
   const drift = rows.filter((r) => r.status !== '一致')
-  driftTotal += drift.length
-  const mark = drift.length ? '≠' : '='
+  // informational 分支（.js 独立分支）只报覆盖，不计入阻断
+  if (!ds.informational) driftTotal += drift.length
+  const mark = ds.informational ? '·' : drift.length ? '≠' : '='
   console.log(`${mark} ${ds.name}（${ds.mode}）`)
   if (!rows.length) {
     console.log('    （没有可对比的同后缀文件）')
+  } else if (ds.informational) {
+    const missing = rows.filter((r) => r.status === '缺失')
+    const ported = rows.length - missing.length
+    console.log(`    已移植 ${ported} / 上游 ${rows.length} 个模块（仅信息，不阻断）`)
+    if (missing.length) console.log(`    未移植：${missing.map((r) => r.file).join(', ')}`)
   } else if (!drift.length) {
     console.log(`    全部 ${rows.length} 个文件一致`)
   } else {
