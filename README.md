@@ -704,7 +704,7 @@ node scripts/ingest-doc.mjs 扫描件.pdf --ocr --dry-run  # 扫描版 PDF：渲
 | `markitdown` | `pip install 'markitdown[pdf,docx,pptx]'` | **装完约 260 MB**（实测：onnxruntime 52 + sympy 66 + numpy 31 …） | 最好：标题 / 列表 / 表格结构都保留 |
 | `pdftotext` | 装 Poppler 并加进 PATH | 取决于发行包 | 纯文本，版面简单 |
 | `python + pypdf` | `pip install --user pypdf` | **下载 418 KB / 装完 3.8 MB** | 纯文本；中文 PDF 实测可抽出正文与表格行 |
-| **扫描件 OCR** | `pip install --user pypdfium2 Pillow` | **装完约 23 MB**；OCR 引擎用 **Windows 自带**（零安装、离线，需系统已装中文语言包） | 中文可读，但有错字（见下） |
+| **扫描件 OCR** | `npm run setup:ocr`（渲染依赖 `pypdfium2 + Pillow`） | **装完约 23 MB**；引擎：Windows 用系统自带（零安装），macOS/Linux 用 `tesseract` | 中文可读，但有错字（见下） |
 
 > **只为了「喂进记忆库」的话，pypdf 就够了**：引擎是字面匹配（bigram / tf-idf），
 > 纯文本比 Markdown 更合适——markitdown 带进来的 `##`、`|` 这些记号反而是噪声，
@@ -717,25 +717,39 @@ node scripts/ingest-doc.mjs 扫描件.pdf --ocr --dry-run  # 扫描版 PDF：渲
 ### 扫描版 PDF（没有文本层）怎么处理
 
 加 `--ocr` 即可：脚本先按常规抽文本，**文本层不足 `--ocr-min-chars`（默认 40 字）时**，
-自动把每页渲染成 PNG，再交给 **Windows 自带 OCR**（`Windows.Media.Ocr`，离线、不上传）。
+自动把每页渲染成 PNG，再交给本机 OCR：
+
+| 平台 | OCR 引擎 | 装法 |
+|---|---|---|
+| **Windows** | 系统自带 `Windows.Media.Ocr`（离线、不上传） | 零安装；需系统已装中文语言包 |
+| **macOS** | `tesseract` | `brew install tesseract tesseract-lang` |
+| **Linux** | `tesseract` | `sudo apt install tesseract-ocr tesseract-ocr-chi-sim` |
+
+渲染依赖（`pypdfium2` + `Pillow`，约 23 MB）在三个平台相同：
 
 ```powershell
-npm run setup:ocr                              # 一键装 pypdfium2 + Pillow，并探测系统 OCR 语言包
+npm run setup:ocr                              # 一键装渲染依赖，并探测本机 OCR 引擎/语言包
 #   网络慢可加镜像：npm run setup:ocr -- --mirror https://mirrors.aliyun.com/pypi/simple/
-#   等价手动：pip install --user pypdfium2 Pillow（约 23 MB）；OCR 引擎是系统自带的
+#   mac/Linux 想让脚本顺带装 tesseract：npm run setup:ocr -- --install-tesseract
+#   等价手动：pip install --user pypdfium2 Pillow
 node scripts/ingest-doc.mjs 合同扫描件.pdf --ocr --dry-run
 node scripts/ingest-doc.mjs 合同扫描件.pdf --ocr --remember
 # 可选：--ocr-scale 2（渲染倍率，默认 2，越高越清晰也越慢）
 #       --ocr-max-pages 20（只处理前 20 页）
 #       --ocr-min-chars 40（文本层少于这个字数才走 OCR）
+#       --ocr-engine win|tesseract（强制引擎；默认 Windows 用 win、mac/Linux 用 tesseract）
+#       --ocr-lang chi_sim+eng（tesseract 语言，默认中西混排）
 ```
 
-实测（本机，Windows 自带 zh-Hans-CN 引擎）：
+实测（本机 Windows 自带 zh-Hans-CN 引擎）：
 
 ```
 扫描版合同：甲方某某公司 / 乙方：记忆星云工作室 / 金额：人民币 128000 元整
            / 期限：2026 年 12 月 1 日至 2027 年 5 月 31 日
 ```
+
+> macOS / Linux 的 `tesseract` 分支代码已实现（含中文语言包检测），但**本机是 Windows，
+> 没有实机跑过**；首次在 mac/Linux 上用请先跑 `npm run setup:ocr -- --dry-run` 看探测结果。
 
 **质量边界（务必知道）**：
 

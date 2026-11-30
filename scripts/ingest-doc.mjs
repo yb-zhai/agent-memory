@@ -10,9 +10,12 @@
  *   3. `python scripts/pdf-text.py`（依赖 pypdf：`pip install --user pypdf`，轮子 418 KB，
  *      装完约 3.8 MB —— 本机实测的「最小可用」方案）
  *
- * **扫描件（没有文本层的 PDF）**：加 `--ocr`。此时会把 PDF 每页渲染成 PNG，
- * 再交给 **Windows 自带 OCR**（Windows.Media.Ocr，零安装、离线；需系统已装中文语言包）识别。
- * 代价：`pip install --user pypdfium2 Pillow`（渲染页面），约 23 MB。
+ * **扫描件（没有文本层的 PDF）**：加 `--ocr`。此时把 PDF 每页渲染成 PNG，再交给本机 OCR：
+ *   - Windows：**系统自带** Windows.Media.Ocr（零安装、离线；需系统已装中文语言包）
+ *   - macOS / Linux：**tesseract**（`brew install tesseract tesseract-lang` /
+ *     `apt install tesseract-ocr tesseract-ocr-chi-sim`）
+ * 渲染依赖 `pypdfium2 + Pillow`（约 23 MB）：`npm run setup:ocr` 一键装。
+ * 可用 `--ocr-engine win|tesseract` 强制指定引擎，`--ocr-lang` 指定 tesseract 语言（默认 chi_sim+eng）。
  *
  * 用法：
  *   node scripts/ingest-doc.mjs 某报告.pdf --list-tools          # 先看本机有哪些转换器
@@ -21,6 +24,7 @@
  *   node scripts/ingest-doc.mjs 某报告.pdf --remember            # 分块写进记忆库
  *   node scripts/ingest-doc.mjs 某报告.pdf --remember --namespace projectA
  *   node scripts/ingest-doc.mjs 扫描件.pdf --ocr --dry-run        # 扫描版 PDF 走 OCR
+ *   node scripts/ingest-doc.mjs 扫描件.pdf --ocr --ocr-engine tesseract   # 指定引擎
  *
  * 退出码：0 成功；2 找不到可用转换器（会打印安装命令）；1 其它错误。
  */
@@ -68,6 +72,8 @@ const useOcr = flags.has('--ocr')
 const ocrMinChars = Math.max(0, Number.parseInt(opt('--ocr-min-chars', '40'), 10) || 40)
 const ocrScale = Math.min(4, Math.max(1, Number.parseFloat(opt('--ocr-scale', '2')) || 2))
 const ocrMaxPages = Math.max(0, Number.parseInt(opt('--ocr-max-pages', '0'), 10) || 0)
+const ocrEngineOpt = opt('--ocr-engine') // win | tesseract（不填按平台自动选）
+const ocrLang = opt('--ocr-lang') || 'chi_sim+eng'
 
 // ── 工具探测 ────────────────────────────────────────────────────────────
 function which(cmd) {
@@ -95,19 +101,27 @@ const pyHasPypdf = (() => {
 })()
 const hasMarkitdown = !!which('markitdown')
 const hasPdftotext = !!which('pdftotext')
-const hasPowershell = process.platform === 'win32' && !!which('powershell')
+const tesseractBin = which('tesseract')
+const winOcrReady = process.platform === 'win32' && !!which('powershell') && fs.existsSync(path.join(HERE, 'ocr-win.ps1'))
+const ocrEngine = ocrEngineOpt === 'win' || ocrEngineOpt === 'tesseract'
+  ? ocrEngineOpt
+  : (winOcrReady ? 'win' : (tesseractBin ? 'tesseract' : null))
 const pyHasPdfium = (() => {
   if (!py) return false
   const r = spawnSync(py, ['-c', 'import pypdfium2, PIL'], { encoding: 'utf8' })
   return r.status === 0
 })()
-const hasOcr = process.platform === 'win32' && hasPowershell && pyHasPdfium
+const hasOcr = !!ocrEngine && pyHasPdfium
+
+const tesseractHint = '装 tesseract + 中文语言包：mac `brew install tesseract tesseract-lang`；' +
+  'linux `apt install tesseract-ocr tesseract-ocr-chi-sim`（Windows 可用自带 OCR，无需安装）'
 
 const tools = [
   ['markitdown', hasMarkitdown, "pip install 'markitdown[pdf,docx,pptx]'（实测装完约 260 MB，输出带标题/表格结构）"],
   ['pdftotext (poppler)', hasPdftotext, '装 poppler 后把 bin 加进 PATH（纯文本，最轻）'],
   [`python + pypdf${py ? '' : '（未找到 python）'}`, pyHasPypdf, 'pip install --user pypdf（轮子 418 KB，装完约 3.8 MB）'],
-  ['扫描件 OCR（Windows 自带 + pypdfium2）', hasOcr, 'pip install --user pypdfium2 Pillow（约 23 MB）；Windows 10/11 自带 OCR，需系统已装中文语言包'],
+  [`扫描件 OCR 引擎（${ocrEngine || '无'}）`, !!ocrEngine, ocrEngine === 'win' ? 'Windows 自带 OCR（零安装，需中文语言包）' : tesseractHint],
+  ['OCR 渲染依赖（pypdfium2 + Pillow）', pyHasPdfium, 'pip install --user pypdfium2 Pillow（约 23 MB）'],
 ]
 
 if (listTools) {
@@ -152,26 +166,49 @@ function convertWithPdftotext(file) {
 
 // ── 扫描件 OCR（Windows.Media.Ocr；先渲染页面再识别）─────────────────────
 function ocrImage(imgPath) {
-  const r = spawnSync(
-    'powershell',
-    ['-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', path.join(HERE, 'ocr-win.ps1'), '-Path', imgPath],
-    { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }
-  )
-  if (r.status !== 0) throw new Error(`OCR 进程失败: ${(r.stderr || '').trim().slice(0, 200)}`)
-  const line = (r.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop() || ''
-  let obj
-  try {
-    obj = JSON.parse(line)
-  } catch {
-    throw new Error(`OCR 输出不是 JSON: ${line.slice(0, 120)}`)
-  }
-  if (!obj.ok) {
-    if (obj.error === 'no ocr engine') {
-      throw new Error('系统没有可用的 OCR 引擎：请在 Windows「设置 → 时间和语言 → 语言」里安装中文语言包')
+  if (ocrEngine === 'win') {
+    const r = spawnSync(
+      'powershell',
+      ['-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', path.join(HERE, 'ocr-win.ps1'), '-Path', imgPath],
+      { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }
+    )
+    if (r.status !== 0) throw new Error(`OCR 进程失败: ${(r.stderr || '').trim().slice(0, 200)}`)
+    const line = (r.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop() || ''
+    let obj
+    try {
+      obj = JSON.parse(line)
+    } catch {
+      throw new Error(`OCR 输出不是 JSON: ${line.slice(0, 120)}`)
     }
-    throw new Error(`OCR 失败: ${obj.error || 'unknown'}`)
+    if (!obj.ok) {
+      if (obj.error === 'no ocr engine') {
+        throw new Error('系统没有可用的 OCR 引擎：请在 Windows「设置 → 时间和语言 → 语言」里安装中文语言包')
+      }
+      throw new Error(`OCR 失败: ${obj.error || 'unknown'}`)
+    }
+    return obj.lines || []
   }
-  return obj.lines || []
+
+  if (ocrEngine === 'tesseract') {
+    if (!tesseractBin) {
+      throw new Error(`没找到 tesseract：${tesseractHint}`)
+    }
+    // 跨平台：macOS / Linux 用 tesseract；-l 取 --ocr-lang（默认中西混排）
+    const r = spawnSync('tesseract', [imgPath, 'stdout', '-l', ocrLang], {
+      encoding: 'utf8',
+      maxBuffer: 32 * 1024 * 1024,
+    })
+    if (r.status !== 0) {
+      const err = (r.stderr || '').trim()
+      if (/Failed loading language|Error opening data file/i.test(err)) {
+        throw new Error(`tesseract 缺少语言包 ${ocrLang}：${tesseractHint}`)
+      }
+      throw new Error(`tesseract 失败: ${err.slice(0, 240) || 'unknown'}`)
+    }
+    return (r.stdout || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+  }
+
+  throw new Error(`没有可用的 OCR 引擎（可用 --ocr-engine win|tesseract 指定）：${tesseractHint}`)
 }
 
 /** Windows OCR 会在汉字之间插空格；去掉它，并清理中文标点前后与数字之间的空格 */
@@ -251,11 +288,13 @@ function convert(file) {
   // 扫描件兜底：文本层太薄（或压根没有）时走 OCR
   const thin = text.replace(/\s/g, '').length < ocrMinChars
   if (isPdf && useOcr && thin) {
-    console.error(`[info] 文本层只有 ${text.replace(/\s/g, '').length} 字，改用 OCR（Windows 自带）…`)
+    const engineLabel = ocrEngine === 'win' ? 'Windows 自带' : `tesseract (${ocrLang})`
+    console.error(`[info] 文本层只有 ${text.replace(/\s/g, '').length} 字，改用 OCR（${engineLabel}）…`)
     const ocrText = ocrPdf(file)
-    if (ocrText) return { text: ocrText, via: 'ocr(Windows)' }
+    const viaOcr = ocrEngine === 'win' ? 'ocr(Windows)' : 'ocr(tesseract)'
+    if (ocrText) return { text: ocrText, via: viaOcr }
     if (text) return { text, via: `${via}(ocr-empty)` }
-    return { text: '', via: 'ocr(Windows)' }
+    return { text: '', via: viaOcr }
   }
   if (!via) throw lastErr || new Error('转换失败')
   return { text, via }

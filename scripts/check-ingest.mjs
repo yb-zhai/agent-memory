@@ -77,26 +77,39 @@ function findPython() {
 
 /** 探测 OCR 是否可用；不可用时返回原因（用于优雅跳过） */
 function detectOcr() {
-  if (process.platform !== 'win32') return { ok: false, reason: '非 Windows 平台（OCR 用 Windows.Media.Ocr）' }
+  const isWin = process.platform === 'win32'
   const py = findPython()
   if (!py) return { ok: false, reason: '没找到 python（OCR 需要它渲染 PDF 页面）' }
   if (spawnSync(py, ['-c', 'import pypdfium2, PIL'], { encoding: 'utf8' }).status !== 0) {
     return { ok: false, reason: '未安装 pypdfium2 / Pillow（跑 npm run setup:ocr，或 pip install --user pypdfium2 Pillow）', py }
   }
-  if (!which('powershell')) return { ok: false, reason: '没找到 powershell', py }
-  if (!fs.existsSync(OCR_PS1)) return { ok: false, reason: '缺少 scripts/ocr-win.ps1', py }
 
-  const probe = path.join(tmp, 'probe.png')
-  const gen = spawnSync(py, ['-c', `from PIL import Image; Image.new('RGB',(64,32),'white').save(r'${probe}')`], { encoding: 'utf8' })
-  if (gen.status !== 0) return { ok: false, reason: '生成探测图失败（Pillow 不可用？）', py }
-  const r = spawnSync('powershell', ['-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', OCR_PS1, '-Path', probe], { encoding: 'utf8' })
-  if (r.status !== 0) return { ok: false, reason: `OCR 探测进程失败：${(r.stderr || '').trim().slice(0, 120)}`, py }
-  let obj = null
-  try { obj = JSON.parse((r.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop() || '{}') } catch { obj = null }
-  if (!obj || !obj.ok) return { ok: false, reason: `系统没有可用的 OCR 引擎（${obj && obj.error || 'unknown'}）`, py }
-  const lang = String(obj.lang || '')
-  if (!/^zh/i.test(lang)) return { ok: false, reason: `OCR 引擎没有中文语言包（当前 lang=${lang || '未知'}）`, py }
-  return { ok: true, py, lang }
+  if (isWin) {
+    if (!which('powershell')) return { ok: false, reason: '没找到 powershell', py }
+    if (!fs.existsSync(OCR_PS1)) return { ok: false, reason: '缺少 scripts/ocr-win.ps1', py }
+    const probe = path.join(tmp, 'probe.png')
+    const gen = spawnSync(py, ['-c', `from PIL import Image; Image.new('RGB',(64,32),'white').save(r'${probe}')`], { encoding: 'utf8' })
+    if (gen.status !== 0) return { ok: false, reason: '生成探测图失败（Pillow 不可用？）', py }
+    const r = spawnSync('powershell', ['-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', OCR_PS1, '-Path', probe], { encoding: 'utf8' })
+    if (r.status !== 0) return { ok: false, reason: `OCR 探测进程失败：${(r.stderr || '').trim().slice(0, 120)}`, py }
+    let obj = null
+    try { obj = JSON.parse((r.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop() || '{}') } catch { obj = null }
+    if (!obj || !obj.ok) return { ok: false, reason: `系统没有可用的 OCR 引擎（${obj && obj.error || 'unknown'}）`, py }
+    const lang = String(obj.lang || '')
+    if (!/^zh/i.test(lang)) return { ok: false, reason: `OCR 引擎没有中文语言包（当前 lang=${lang || '未知'}）`, py }
+    return { ok: true, py, engine: 'win', detail: `Windows.Media.Ocr（${lang}）` }
+  }
+
+  // macOS / Linux：tesseract + chi_sim
+  const bin = which('tesseract')
+  if (!bin) return { ok: false, reason: '没装 tesseract（mac: brew install tesseract tesseract-lang；linux: apt install tesseract-ocr tesseract-ocr-chi-sim）', py }
+  const r = spawnSync(bin, ['--list-langs'], { encoding: 'utf8' })
+  if (r.status !== 0) return { ok: false, reason: `tesseract 无法运行：${(r.stderr || '').trim().slice(0, 120)}`, py }
+  const langs = (r.stdout || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+  if (!langs.some((l) => l === 'chi_sim' || l === 'chi_sim_vert')) {
+    return { ok: false, reason: 'tesseract 缺少中文语言包 chi_sim（mac: tesseract-lang；linux: tesseract-ocr-chi-sim）', py }
+  }
+  return { ok: true, py, engine: 'tesseract', detail: `tesseract（chi_sim，共 ${langs.length} 种语言）` }
 }
 
 /** 造一份「中文扫描件」PDF（纯图片、无文本层） */
@@ -105,7 +118,12 @@ function makeChineseScan(py, outPdf) {
   const script = `# -*- coding: utf-8 -*-
 import os, sys
 from PIL import Image, ImageDraw, ImageFont
-fonts = [r'C:\\Windows\\Fonts\\msyh.ttc', r'C:\\Windows\\Fonts\\simhei.ttf', r'C:\\Windows\\Fonts\\simsun.ttc']
+fonts = [
+    r'C:\\Windows\\Fonts\\msyh.ttc', r'C:\\Windows\\Fonts\\simhei.ttf', r'C:\\Windows\\Fonts\\simsun.ttc',
+    r'/System/Library/Fonts/PingFang.ttc', r'/System/Library/Fonts/Supplemental/Songti.ttc',
+    r'/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+    r'/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc', r'/usr/share/fonts/truetype/arphic/uming.ttc',
+]
 fp = next((f for f in fonts if os.path.exists(f)), None)
 if not fp:
     print('no-font')
@@ -184,7 +202,7 @@ console.log('\n[ingest] ② 可选（扫描件 OCR，缺依赖自动跳过）')
   if (!det.ok) {
     skip(det.reason)
   } else {
-    console.log(`  · OCR 引擎：Windows.Media.Ocr（${det.lang}）  python: ${det.py}`)
+    console.log(`  · OCR 引擎：${det.detail}  python: ${det.py}`)
     const scanPdf = path.join(tmp, 'scan-cn.pdf')
     const made = makeChineseScan(det.py, scanPdf)
     if (!made.ok) {
@@ -192,7 +210,7 @@ console.log('\n[ingest] ② 可选（扫描件 OCR，缺依赖自动跳过）')
     } else {
       const r = run([scanPdf, '--python', det.py, '--ocr', '--dry-run'], { NEBULA_PYTHON: det.py })
       ok(r.status === 0, '扫描件 --ocr 退出码 0', (r.stderr || '').slice(0, 160))
-      ok(/ocr\(Windows\)/.test(r.stdout), '输出标注 ocr(Windows)（确实走了 OCR）')
+      ok(/ocr\((Windows|tesseract)\)/.test(r.stdout), '输出标注确实走了 OCR（ocr(Windows|tesseract)）')
       const matched = ['合同', '记忆', '金额', '扫描'].filter((w) => r.stdout.includes(w)).length
       ok(matched >= 2, 'OCR 识别出中文关键词', `命中 ${matched}/4 个（合同/记忆/金额/扫描）`)
     }
