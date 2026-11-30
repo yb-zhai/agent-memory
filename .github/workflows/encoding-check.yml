@@ -29,7 +29,6 @@ on:
 
 permissions:
   contents: read
-  actions: write # 临时：清理 3 条临时提交的 push run（清理后移除）
 
 jobs:
   encoding:
@@ -84,17 +83,3 @@ jobs:
             echo ''
             echo '提交前自动拦截：`git config core.hooksPath .githooks`'
           } >> "$GITHUB_STEP_SUMMARY"
-
-      # 临时：清理 3 条临时提交的 push run（清理后移除）
-      - name: 临时清理临时提交的 push run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          for rid in 46479231783 46479420004 46479905733; do
-            code=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE \
-              -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
-              "https://api.github.com/repos/$REPO/actions/runs/$rid")
-            echo "delete run $rid -> HTTP $code"
-          done
