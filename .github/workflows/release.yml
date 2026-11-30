@@ -23,7 +23,6 @@ on:
 
 permissions:
   contents: write
-  actions: write # 临时：验证 dispatch 自身
 
 jobs:
   release:
@@ -92,19 +91,4 @@ jobs:
             exit 0
           fi
           gh release create "$TAG" --title "$TITLE" --notes-file notes.md
-
-      # 临时：验证 GITHUB_TOKEN 能否 dispatch 自身（验证后移除）
-      - name: 临时 dispatch release.yml
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H 'Accept: application/vnd.github+json' \
-            -H 'content-type: application/json' \
-            -d '{"ref":"main","inputs":{"tag":"v2.7.0"}}' \
-            "https://api.github.com/repos/$REPO/actions/workflows/435980180/dispatches")
-          echo "dispatch -> HTTP $code"
 
