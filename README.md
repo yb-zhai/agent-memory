@@ -748,8 +748,12 @@ node scripts/ingest-doc.mjs 合同扫描件.pdf --ocr --remember
            / 期限：2026 年 12 月 1 日至 2027 年 5 月 31 日
 ```
 
-> macOS / Linux 的 `tesseract` 分支代码已实现（含中文语言包检测），但**本机是 Windows，
-> 没有实机跑过**；首次在 mac/Linux 上用请先跑 `npm run setup:ocr -- --dry-run` 看探测结果。
+> **验证进度**：Linux 分支已由 CI 实跑通过（`.github/workflows/ocr-linux.yml`：ubuntu-latest
+> 装 tesseract + chi_sim、venv 装渲染依赖，`setup:ocr` 与 `check:ingest` 全绿）。
+> macOS 分支代码已实现，但本账号分配不到 GitHub-hosted macOS runner（实测 macos-latest
+> 排队约 15 分钟后取消、0 step；macos-14 立即取消），所以 macOS 仍需在真机或 self-hosted
+> runner 上跑：`npm run setup:ocr -- --install-tesseract`，再
+> `NEBULA_PYTHON=<venv>/bin/python npm run check:ingest`。
 
 **质量边界（务必知道）**：
 

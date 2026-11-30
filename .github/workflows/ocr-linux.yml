@@ -1,0 +1,84 @@
+name: OCR (Linux)
+
+# 验证「扫描件 OCR」在 Linux 上真的能跑：tesseract + chi_sim + pypdfium2 渲染 + check:ingest。
+# 本机只有 Windows，这个 job 是非 Windows 分支的实机证据（2026-12-01 起全绿）。
+#
+# 触发：手动 workflow_dispatch，或改动相关脚本时自动跑。
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/ingest-doc.mjs'
+      - 'scripts/check-ingest.mjs'
+      - 'scripts/pdf-render.py'
+      - 'scripts/setup-ocr.mjs'
+      - 'scripts/ocr-win.ps1'
+      - '.github/workflows/ocr-linux.yml'
+      - '.github/workflows/ocr-macos.yml'
+
+permissions:
+  contents: write # 失败时把日志推到 ci-logs/Linux 分支
+
+jobs:
+  check-ingest-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 环境信息
+        run: |
+          uname -a
+          node --version
+          python3 --version
+
+      - name: 安装 tesseract + chi_sim
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            tesseract-ocr tesseract-ocr-chi-sim fonts-noto-cjk python3-venv
+          tesseract --version | head -n 2
+          tesseract --list-langs
+
+      - name: 安装渲染依赖（venv，避开 PEP 668）
+        run: |
+          python3 -m venv .venv-ocr
+          .venv-ocr/bin/pip install -q --upgrade pip
+          .venv-ocr/bin/pip install -q pypdfium2 Pillow
+          .venv-ocr/bin/python -c "import pypdfium2, PIL; print('pypdfium2 ok | Pillow', PIL.__version__)"
+
+      - name: setup:ocr（非 Windows 分支）
+        run: node scripts/setup-ocr.mjs --python "$PWD/.venv-ocr/bin/python"
+
+      - name: check:ingest（含 OCR 真跑）
+        run: |
+          set -eo pipefail
+          NEBULA_PYTHON="$PWD/.venv-ocr/bin/python" node scripts/check-ingest.mjs 2>&1 | tee ocr-Linux.log
+
+      - name: 失败时把日志推到 ci-logs/Linux
+        if: failure()
+        continue-on-error: true
+        run: |
+          test -f ocr-Linux.log || exit 0
+          git config user.name "ci-log-bot"
+          git config user.email "ci-log-bot@users.noreply.github.com"
+          git checkout -B ci-logs/Linux
+          git add -f ocr-Linux.log
+          git commit -m "ci: Linux OCR log $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push -f origin ci-logs/Linux
+
+      - name: 上传日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ocr-Linux-log
+          path: ocr-Linux.log
+          if-no-files-found: ignore
+          retention-days: 14
