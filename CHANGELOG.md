@@ -10,6 +10,16 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.6.0](https://github.com/yb-zhai/agent-memory/compare/v2.5.0...v2.6.0) (2026-11-30)
+
+### Added
+
+* **scripts:** 一次性回填工具 —— 给历史记忆补 claim 并按冲突规则裁决 ([f3f87c5](https://github.com/yb-zhai/agent-memory/commit/f3f87c558d3a3249712bd33ceb1b7ebac18cd1b6))
+
+### Docs
+
+* 版本表同步到 2.5.0 ([3433f97](https://github.com/yb-zhai/agent-memory/commit/3433f970859a19f4eaf09c1a83072b28e725d34a))
+
 ## [2.5.0](https://github.com/yb-zhai/agent-memory/compare/v2.4.0...v2.5.0) (2026-11-30)
 
 ### Added
