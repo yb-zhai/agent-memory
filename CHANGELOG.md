@@ -10,6 +10,16 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.5.0](https://github.com/yb-zhai/agent-memory/compare/v2.4.0...v2.5.0) (2026-11-30)
+
+### Added
+
+* **memory:** 冲突裁决 —— 谓词级 supersede（只降权不删除） ([937bd79](https://github.com/yb-zhai/agent-memory/commit/937bd793a13152430d44e81c6594ca111b4bfa73))
+
+### Docs
+
+* 版本表同步到 2.4.0 ([14a6d95](https://github.com/yb-zhai/agent-memory/commit/14a6d955263a12232a94523fc0f1688610ae07e5))
+
 ## [2.4.0](https://github.com/yb-zhai/agent-memory/compare/v2.3.0...v2.4.0) (2026-11-30)
 
 ### Added
