@@ -19,7 +19,7 @@
 | 1️⃣ | **PII 脱敏** | 1 天 | 零基础但收益明确、风险最低、不碰召回逻辑（2026-11-29 实施） |
 | 2️⃣ | Namespace 显式化 | 0.5 天 | ✅ **已完成**（MCP 1.3.0：`NEBULA_DEFAULT_NAMESPACE` / `NEBULA_AUTO_NAMESPACE=1` / `list_namespaces`） |
 | 3️⃣ | Sleep Cycle | 2 天 | ✅ **已完成**（引擎 2.4.0：`sleepCycle()` + close 调度 + `npm run sleep`） |
-| 4️⃣ | 冲突裁决 | 2–3 天 | 最易误判，最后做；前 3 项的测试基建可复用 |
+| 4️⃣ | 冲突裁决 | 2–3 天 | ✅ **已完成**（引擎 2.5.0：`conflict.cjs` + 写入时 supersede + 召回过滤，线上库 0 误判） |
 
 ---
 
@@ -114,7 +114,7 @@
 
 ---
 
-## 4. 冲突裁决（P1）
+## 4. 冲突裁决（P1，已实施）
 
 ### 复用点
 
