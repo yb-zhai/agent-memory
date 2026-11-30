@@ -10,6 +10,20 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.4.0](https://github.com/yb-zhai/agent-memory/compare/v2.3.0...v2.4.0) (2026-11-30)
+
+### Added
+
+* **memory:** Sleep Cycle —— 低峰期纯规则保洁（0 token） ([c219c14](https://github.com/yb-zhai/agent-memory/commit/c219c1455a52c668d9f6d185b4993e065238d6f7))
+
+### Docs
+
+* 版本表同步到 2.3.0 ([9275b4f](https://github.com/yb-zhai/agent-memory/commit/9275b4fe3d423ff335766adf4d9b004ec8af00e3))
+* 修主 README 版本表漂移 + 同步 MCP 1.3.0 命名空间能力 ([ce967e8](https://github.com/yb-zhai/agent-memory/commit/ce967e836e598474b7e2c42de29b8f4eaf96258d))
+* **readme:** 把共享方式边界表移到开关子节之前并统一措辞 ([340641d](https://github.com/yb-zhai/agent-memory/commit/340641dae52e6ac324042e5725a70d72a0a79e8e))
+* **readme:** 定位表与共享对照表补上 watchExternalWrites ([fc037e1](https://github.com/yb-zhai/agent-memory/commit/fc037e1298796753674da277377eb78b2d8c0db0))
+* **readme:** watchExternalWrites 与并发注意点并入「多 Agent 共用」章节 ([6b5b331](https://github.com/yb-zhai/agent-memory/commit/6b5b331275bd40172a1490d199eab85bc75fb906))
+
 ## [2.3.0](https://github.com/yb-zhai/agent-memory/compare/v2.2.1...v2.3.0) (2026-11-29)
 
 ### Added
