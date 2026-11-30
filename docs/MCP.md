@@ -54,6 +54,8 @@ git clone https://github.com/yb-zhai/agent-memory.git
 | `recall` | 召回相关记忆 | `query`（必填）、`limit` |
 | `stats` | 记忆库统计 | 无 |
 | `forget` | 按 id 删除 | `id`（必填） |
+| `compact` | 压缩记忆库文件（清理追加历史） | 无 |
+| `list_namespaces` | 列出默认库 + 各 namespace 的节点/边数，确认隔离是否生效 | 无 |
 
 ---
 

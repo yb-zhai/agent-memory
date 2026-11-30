@@ -114,10 +114,10 @@
 | # | 发布物 | 当前版本 | 是什么 | 谁会关心 |
 |---|---|---|---|---|
 | 1 | **DSH 插件** `dsh-nebula-memory` | **2.3.0** | 完整产品：面板 + 四臂 + 可选 Hindsight | 用 DSH、想要面板的人 |
-| 2 | **npm 包** `nebula-memory-mcp` | **1.2.4** | 纯 MCP 工具，供任何 MCP 客户端接入 | 用 Claude / Cursor / DSH 当 MCP 客户端的人 |
+| 2 | **npm 包** `nebula-memory-mcp` | **1.3.0** | 纯 MCP 工具，供任何 MCP 客户端接入 | 用 Claude / Cursor / DSH 当 MCP 客户端的人 |
 | 3 | **MCP Registry 条目** | **1.5.0** | 目录发布记录（指向 npm 包） | MCP 客户端自动发现 |
-| 4 | **MCP 服务自报版本** | **1.2.4** | 握手时返回给客户端的版本号 | 排障时看 |
-| 5 | [**WorkBuddy 版**](https://github.com/yb-zhai/nebula-workbuddy) `nebula-workbuddy-mcp` | **1.0.7** | 同一套四臂引擎的 WorkBuddy 适配版，**另立项目维护** | 用 WorkBuddy 的人 |
+| 4 | **MCP 服务自报版本** | **1.3.0** | 握手时返回给客户端的版本号 | 排障时看 |
+| 5 | [**WorkBuddy 版**](https://github.com/yb-zhai/nebula-workbuddy) `nebula-workbuddy-mcp` | **1.0.9** | 同一套四臂引擎的 WorkBuddy 适配版，**另立项目维护** | 用 WorkBuddy 的人 |
 
 > ℹ️ 第 2 与第 4 条自 1.2.4 起已一致（都取自 `mcp-server.mjs` 的 VERSION），不再有「npm 和自报版本对不上」的历史问题。
 
@@ -516,8 +516,8 @@ NEBULA_DATA_DIR（同一个库目录）
 |---|---|
 | **同一台机器**多个 AI 客户端共享一个库 | ✅ 支持（指向同一个 `NEBULA_DATA_DIR`）。各客户端各起进程、各自内存视图：**默认要重启那个客户端**才看得到别人新写的；开了下面的 `watchExternalWrites` 就不用重启 |
 | 多个独立进程**同时写**一个库 | ✅ 写入安全（原子追加，见下方并发小节），互不覆盖。可见性看各自是否开了开关；同时跑压缩要先停掉其它写者 |
-| 各 Agent 独立库 | ✅ 用工具的可选 `namespace` 参数（`remember`/`recall`/`stats`/`forget` 都支持），不填走默认库、填了走独立子库 |
-| 多个独立库之间互相查询 | ❌ 暂不支持（需分别用不同 namespace 调用） |
+| 各 Agent 独立库 | ✅ 用工具的可选 `namespace` 参数（`remember`/`recall`/`stats`/`forget`/`compact` 都支持），不填走默认库、填了走独立子库；也可用 `NEBULA_DEFAULT_NAMESPACE` / `NEBULA_AUTO_NAMESPACE=1` 免传参（MCP 1.3.0 起） |
+| 多个独立库之间互相查询 | ❌ 暂不支持（需分别用不同 namespace 调用）；`list_namespaces` 可列出各库规模，确认隔离生效 |
 | **多台机器 / 多人共享** | ❌ 不是一个库（各机器互不相通）。共享语义层 → **hybrid + 局域网 Hindsight**；要权限与审计 → 云托管或自建 PG。见[产品定位](#-产品定位适合什么不适合什么) |
 
 #### 不想重启就看到对方的新写入：`watchExternalWrites`
