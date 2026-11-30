@@ -38,9 +38,11 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 
 // 1.3.13 及更早是手写的「回溯整理」节，不带逐条链接；自 1.3.14 起由 release-it 生成
 const RETROSPECTIVE_MAX = '1.3.13'
-// 发版提交（`chore(release): x` / `chore(release)!: x`）不是功能，所有「要求被引用」的规则都跳过它。
+// 发版提交（`chore(release): 2.6.0`）不是功能，所有「要求被引用」的规则都跳过它。
 // E 与 F 共用这一个排除口径，避免两边判断不一致。
-const RELEASE_RE = /^chore\(release\)!?:/
+// **必须带版本号**才算发版提交：2.0.3 里有一笔 `chore(release): 发版前检查 README 版本表…`，
+// 它其实是「加检查脚本」这个真实改动，只是标签写错；只按前缀排除的话，这笔改动会被静默漏掉。
+const RELEASE_RE = /^chore\(release\)!?:\s*v?\d+\.\d+\.\d+/
 // 手写节也要覆盖的功能类提交（docs / chore / test / ci 不强制）
 const FEATURE_RE = /^(feat|fix|perf|revert|refactor)(\(|!|:)/
 
