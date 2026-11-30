@@ -1,4 +1,4 @@
-name: Cleanup workflow runs
+﻿name: Cleanup workflow runs
 
 # 一次性清理：用仓库自己的 GITHUB_TOKEN 删除指定的 workflow run。
 # 触发方式：
@@ -28,7 +28,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          RUN_IDS: ${{ github.event.inputs.run_ids || '46454268523' }}
+          RUN_IDS: ${{ github.event.inputs.run_ids || '46456351943,46458733130' }}
         run: |
           set -euo pipefail
           for id in $(echo "$RUN_IDS" | tr ',' ' '); do
