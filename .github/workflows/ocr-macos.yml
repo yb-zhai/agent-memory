@@ -1,7 +1,7 @@
-name: OCR (macOS)
+name: OCR (macOS + Linux)
 
-# 验证「扫描件 OCR」在 macOS 上真的能跑：tesseract + chi_sim + pypdfium2 渲染 + check:ingest。
-# 本机只有 Windows，这一条是 macOS 分支的实机证据。
+# 验证「扫描件 OCR」在非 Windows 平台真的能跑：tesseract + chi_sim + pypdfium2 渲染 + check:ingest。
+# 本机只有 Windows，这两个 job 是非 Windows 分支的实机证据。
 #
 # 触发：手动 workflow_dispatch，或改动相关脚本时自动跑。
 
@@ -18,11 +18,32 @@ on:
       - '.github/workflows/ocr-macos.yml'
 
 permissions:
-  contents: write # 失败时把日志推到 ci-logs/macos 分支，便于无 token 也能排查
+  contents: write # 失败时把日志推到 ci-logs/<os> 分支，便于无 token 也能排查
 
 jobs:
-  check-ingest-macos:
-    runs-on: macos-latest
+  check-ingest:
+    name: check:ingest (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            name: macOS
+            tesseract_install: |
+              brew install tesseract
+              TESSDATA="$(brew --prefix tesseract)/share/tessdata"
+              echo "tessdata: $TESSDATA"
+              # 只取 chi_sim（tessdata_fast，约 2 MB），比 tesseract-lang 全量包快得多
+              curl -fsSL --retry 3 -o "$TESSDATA/chi_sim.traineddata" \
+                https://github.com/tesseract-ocr/tessdata_fast/raw/main/chi_sim.traineddata
+          - os: ubuntu-latest
+            name: Linux
+            tesseract_install: |
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends \
+                tesseract-ocr tesseract-ocr-chi-sim fonts-noto-cjk python3-venv
+
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -37,19 +58,16 @@ jobs:
 
       - name: 环境信息
         run: |
-          sw_vers
-          uname -m
+          uname -a
           node --version
           python3 --version
+          if [ "$RUNNER_OS" = "macOS" ]; then sw_vers; fi
 
-      - name: 安装 tesseract + chi_sim 语言包
+      - name: 安装 tesseract + chi_sim
+        run: ${{ matrix.tesseract_install }}
+
+      - name: 验证 tesseract
         run: |
-          brew install tesseract
-          TESSDATA="$(brew --prefix tesseract)/share/tessdata"
-          echo "tessdata: $TESSDATA"
-          # 只取 chi_sim（tessdata_fast，约 2 MB），比 tesseract-lang 全量包快得多
-          curl -fsSL --retry 3 -o "$TESSDATA/chi_sim.traineddata" \
-            https://github.com/tesseract-ocr/tessdata_fast/raw/main/chi_sim.traineddata
           tesseract --version | head -n 2
           tesseract --list-langs
 
@@ -58,33 +76,33 @@ jobs:
           python3 -m venv .venv-ocr
           .venv-ocr/bin/pip install -q --upgrade pip
           .venv-ocr/bin/pip install -q pypdfium2 Pillow
-          .venv-ocr/bin/python -c "import pypdfium2, PIL; print('pypdfium2', pypdfium2.V_PYPDFIUM2 if hasattr(pypdfium2,'V_PYPDFIUM2') else 'ok', '| Pillow', PIL.__version__)"
+          .venv-ocr/bin/python -c "import pypdfium2, PIL; print('pypdfium2 ok | Pillow', PIL.__version__)"
 
-      - name: setup:ocr（macOS 分支）
+      - name: setup:ocr（非 Windows 分支）
         run: node scripts/setup-ocr.mjs --python "$PWD/.venv-ocr/bin/python"
 
       - name: check:ingest（含 OCR 真跑）
         run: |
           set -eo pipefail
-          NEBULA_PYTHON="$PWD/.venv-ocr/bin/python" node scripts/check-ingest.mjs 2>&1 | tee ocr-macos.log
+          NEBULA_PYTHON="$PWD/.venv-ocr/bin/python" node scripts/check-ingest.mjs 2>&1 | tee ocr-${{ matrix.name }}.log
 
-      - name: 失败时把日志推到 ci-logs/macos（便于排查）
+      - name: 失败时把日志推到 ci-logs/<os>（便于排查）
         if: failure()
         continue-on-error: true
         run: |
-          test -f ocr-macos.log || exit 0
+          test -f ocr-${{ matrix.name }}.log || exit 0
           git config user.name "ci-log-bot"
           git config user.email "ci-log-bot@users.noreply.github.com"
-          git checkout -B ci-logs/macos
-          git add -f ocr-macos.log
-          git commit -m "ci: macOS OCR log $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          git push -f origin ci-logs/macos
+          git checkout -B "ci-logs/${{ matrix.name }}"
+          git add -f ocr-${{ matrix.name }}.log
+          git commit -m "ci: ${{ matrix.name }} OCR log $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push -f origin "ci-logs/${{ matrix.name }}"
 
       - name: 上传日志
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ocr-macos-log
-          path: ocr-macos.log
+          name: ocr-${{ matrix.name }}-log
+          path: ocr-${{ matrix.name }}.log
           if-no-files-found: ignore
           retention-days: 14
