@@ -21,6 +21,8 @@
  *      E 与 F 共用 RELEASE_RE 这一个排除口径，避免两边判断不一致
  *   G. 同一条 bullet 文本不得出现在两个节里（抓「一行抄进两节」）
  *   H. 节日期与 tag 提交日期相差 > 1 天时告警（不阻断）
+ *   I. 最早的 tag 节（没有上一版可比，查不了覆盖）：至少引用一笔属于该 tag 历史的提交，
+ *      否则这一节没有任何可核对的锚点
  *
  * 用法：
  *   node scripts/check-changelog.mjs          只提示（默认，不阻断）
@@ -127,7 +129,23 @@ for (const sec of sections) {
   const idx = tags.indexOf(tag)
   if (idx < 0) continue
   const prev = idx > 0 ? tags[idx - 1] : null
-  if (!prev) continue // 最早的 tag 没有区间可比
+  const listed = new Set(sec.hashes)
+
+  if (!prev) {
+    // I. 最早的 tag 没有上一版可比，查不了覆盖；但要求它至少有一笔锚点，
+    //    且锚点确实属于该 tag 的历史 —— 否则这一节没有任何可核对的依据。
+    //    （本项目 v1.3.8 是根提交，「首个公开版本」引它即代表整个初版。）
+    if (listed.size === 0) {
+      bad(`${sec.version} 是最早的 tag，却没有任何提交引用：这一节没有可核对的锚点，` +
+        `至少引用一笔属于 ${tag} 历史的提交。`)
+    }
+    for (const h of listed) {
+      let inHistory = false
+      try { git('merge-base', '--is-ancestor', h, tag); inHistory = true } catch { inHistory = false }
+      if (!inHistory) bad(`${sec.version} 引用的 ${h} 不在 ${tag} 的历史里（哈希抄错，或来自别的仓库）。`)
+    }
+    continue
+  }
 
   let commits = []
   try {
@@ -138,7 +156,6 @@ for (const sec of sections) {
   } catch {
     continue
   }
-  const listed = new Set(sec.hashes)
   const rangeHashes = new Set(commits.map((c) => c.h))
   // 发版提交不参与覆盖要求（E / F 共用这一个口径）
   const relevant = commits.filter((c) => !RELEASE_RE.test(c.subject))

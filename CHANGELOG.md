@@ -351,4 +351,4 @@ Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来�
 
 ## [1.3.8] - 2026-11-21
 
-首个公开版本：零依赖本地 JSONL 记忆引擎（四臂召回）+ 可视化面板 + 可选 Hindsight 语义增强。
+首个公开版本：零依赖本地 JSONL 记忆引擎（四臂召回）+ 可视化面板 + 可选 Hindsight 语义增强。 ([7a03344](https://github.com/yb-zhai/agent-memory/commit/7a033446b9fcd6a20baf833f63da49622a6f968c))
