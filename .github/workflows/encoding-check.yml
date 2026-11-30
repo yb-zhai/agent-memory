@@ -29,6 +29,7 @@ on:
 
 permissions:
   contents: read
+  actions: write # 临时：清理旧 Encoding run（清理后移除）
 
 jobs:
   encoding:
@@ -83,3 +84,43 @@ jobs:
             echo ''
             echo '提交前自动拦截：`git config core.hooksPath .githooks`'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # 临时：清理旧 Encoding Check run，只保留本次 + 最近 1 条（清理后移除）
+      - name: 临时清理旧 Encoding run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SELF: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          cat > cleanup.mjs <<'EOF'
+          const token = process.env.GH_TOKEN
+          const repo = process.env.REPO
+          const self = String(process.env.SELF)
+          const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' }
+          const api = `https://api.github.com/repos/${repo}`
+          async function main() {
+            const runs = []
+            for (let page = 1; page <= 3; page++) {
+              const res = await fetch(`${api}/actions/runs?per_page=100&page=${page}`, { headers })
+              const j = await res.json()
+              runs.push(...(j.workflow_runs || []))
+              if (runs.length >= (j.total_count || 0)) break
+            }
+            const enc = runs
+              .filter((r) => r.name === 'Encoding Check')
+              .sort((a, b) => b.created_at.localeCompare(a.created_at))
+            const keep = new Set([self])
+            for (const r of enc) { if (keep.size >= 2) break; keep.add(String(r.id)) }
+            let deleted = 0
+            for (const r of enc) {
+              if (keep.has(String(r.id))) continue
+              const res = await fetch(`${api}/actions/runs/${r.id}`, { method: 'DELETE', headers })
+              console.log(`delete ${r.id} -> ${res.status}`)
+              if (res.status === 204) deleted++
+            }
+            console.log(`deleted ${deleted}, kept ${keep.size} (self=${self})`)
+          }
+          main().catch((e) => { console.error(e); process.exit(1) })
+          EOF
+          node cleanup.mjs
