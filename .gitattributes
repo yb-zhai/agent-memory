@@ -7,9 +7,12 @@
 # 否则安装后本地预览看不到图；而 GitHub 的 raw 图床在部分网络（如国内）会被阻断，
 # 光靠远程直链不可靠。加上后下载约 1.3 MB，仍在可接受范围。
 #
+# 注意写法：不能写 `docs/ export-ignore`（整目录被剪掉后，目录内的反悔规则救不回来），
+# 要逐个文件匹配 `docs/*`，再对白名单文件用 `-export-ignore` 反悔（后匹配者优先）。
+#
 # 影响面：git archive、GitHub codeload tarball（`dsh plugin add github:...` 走的也是它）
 # 都会按这里过滤。仓库 / GitHub 页面不受影响，README 里的相对链接照常能点。
-docs/ export-ignore
+docs/* export-ignore
 docs/demo.gif -export-ignore
 docs/screenshot.jpg -export-ignore
 docs/tutorial-thumb.png -export-ignore
