@@ -1,0 +1,42 @@
+name: Cleanup workflow runs
+
+# 一次性清理：用仓库自己的 GITHUB_TOKEN 删除指定的 workflow run。
+# 触发方式：
+#   - push 修改本文件（在 push 上跑一次，删掉 RUN_IDS 默认值里的 run）
+#   - 或在 Actions 页面手动 dispatch，传 run_ids（逗号分隔）
+# 跑完即可把本文件删掉；删文件的那次 push 不会再触发它。
+
+on:
+  push:
+    paths:
+      - '.github/workflows/cleanup.yml'
+  workflow_dispatch:
+    inputs:
+      run_ids:
+        description: '要删除的 run id，逗号分隔'
+        required: true
+
+permissions:
+  actions: write
+
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Delete runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_IDS: ${{ github.event.inputs.run_ids || '46454268523' }}
+        run: |
+          set -euo pipefail
+          for id in $(echo "$RUN_IDS" | tr ',' ' '); do
+            echo "deleting run $id ..."
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPO/actions/runs/$id")
+            echo "  -> HTTP $code (204 = deleted)"
+            if [ "$code" != "204" ]; then echo "failed to delete $id"; exit 1; fi
+          done
