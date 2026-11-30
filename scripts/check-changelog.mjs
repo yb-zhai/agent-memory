@@ -135,13 +135,20 @@ for (const sec of sections) {
     // I. 最早的 tag 没有上一版可比，查不了覆盖；但要求它至少有一笔锚点，
     //    且锚点确实属于该 tag 的历史 —— 否则这一节没有任何可核对的依据。
     //    （本项目 v1.3.8 是根提交，「首个公开版本」引它即代表整个初版。）
+    //
+    // ⚠️ 这条 merge-base 只用于「最早那个 tag」，不要套到中间节上：
+    //    ancestry 判定对**所有更晚的 tag** 都成立，用它判中间节会放行跨版本引用 ——
+    //    实测 4ce8e97（1.3.9 的功能提交）对 v1.3.10 / v1.3.13 / v2.6.0 全是「是祖先」，
+    //    但它不在 v1.3.9..v1.3.10 区间里。中间节用 D 的区间归属判定，那一版更严
+    //    （是 tag 的祖先 **且** 不是上一个 tag 的祖先）。
     if (listed.size === 0) {
       bad(`${sec.version} 是最早的 tag，却没有任何提交引用：这一节没有可核对的锚点，` +
         `至少引用一笔属于 ${tag} 历史的提交。`)
     }
     for (const h of listed) {
       let inHistory = false
-      try { git('merge-base', '--is-ancestor', h, tag); inHistory = true } catch { inHistory = false }
+      // 附注 tag 先解引用到提交再比（仓库约定：见 CONTRIBUTING「校验 tag 指向」）
+      try { git('merge-base', '--is-ancestor', h, `${tag}^{commit}`); inHistory = true } catch { inHistory = false }
       if (!inHistory) bad(`${sec.version} 引用的 ${h} 不在 ${tag} 的历史里（哈希抄错，或来自别的仓库）。`)
     }
     continue
