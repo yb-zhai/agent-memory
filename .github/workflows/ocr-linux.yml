@@ -84,25 +84,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # 临时步骤：一次性删除「Cleanup workflow runs」的定义与全部 run（含其自身）。
-      # 该 workflow 文件已从仓库移除；这里借 OCR run 的 actions:write 权限做清理。
+      # 临时步骤：删除两条遗留的「Cleanup workflow runs」run（workflow 定义已删，run 仍残留）。
       # 清理完成后本步骤会被移除。
-      - name: 临时清理 Cleanup workflow
+      - name: 临时清理遗留的 Cleanup run
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          ids=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
-                   -H "Accept: application/vnd.github+json" \
-                   "https://api.github.com/repos/$REPO/actions/workflows" \
-                 | python3 -c "import json,sys;d=json.load(sys.stdin);print(' '.join(str(w['id']) for w in d['workflows'] if w['name']=='Cleanup workflow runs'))")
-          if [ -z "$ids" ]; then echo "already gone"; exit 0; fi
-          for id in $ids; do
+          for id in 46460964022 46460723516; do
             code=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE \
               -H "Authorization: Bearer $GH_TOKEN" \
               -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$REPO/actions/workflows/$id")
-            echo "delete workflow $id -> HTTP $code"
+              "https://api.github.com/repos/$REPO/actions/runs/$id")
+            echo "delete run $id -> HTTP $code"
             [ "$code" = "204" ] || exit 1
           done
