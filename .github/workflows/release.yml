@@ -89,3 +89,15 @@ jobs:
           fi
           gh release create "$TAG" --title "$TITLE" --notes-file notes.md
 
+      # 临时步骤：把已有 Release 的标题同步成派生标题（改完移除）
+      - name: 临时同步 Release 标题
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.notes.outputs.tag }}
+          TITLE: ${{ steps.notes.outputs.title }}
+        run: |
+          set -euo pipefail
+          echo "title: $TITLE"
+          gh release edit "$TAG" --title "$TITLE"
+          gh release view "$TAG" --json name -q '"name=" + .name'
+
