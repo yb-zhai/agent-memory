@@ -37,7 +37,7 @@ jobs:
         id: notes
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
-          INPUT_TITLE: 'TEMP-TITLE-TEST'
+          INPUT_TITLE: ${{ github.event.inputs.title }}
         run: |
           set -euo pipefail
           TAG="${INPUT_TAG:-$(git describe --tags --abbrev=0)}"
