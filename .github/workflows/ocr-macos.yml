@@ -1,9 +1,13 @@
-name: OCR (macOS + Linux)
+name: OCR (Linux / macOS)
 
 # 验证「扫描件 OCR」在非 Windows 平台真的能跑：tesseract + chi_sim + pypdfium2 渲染 + check:ingest。
 # 本机只有 Windows，这两个 job 是非 Windows 分支的实机证据。
 #
-# 触发：手动 workflow_dispatch，或改动相关脚本时自动跑。
+# 分工（2026-12-01 实测调整）：
+#   - Linux：每次 push 自动跑。ubuntu-latest 能正常分配 runner，已验证全绿。
+#   - macOS：只在手动 workflow_dispatch 时跑。本仓库/账号下 GitHub 无法分配 macOS runner
+#     （job 在 1 秒内被取消、0 个 step、没有 runner），常驻会让每次 push 都显示 cancelled。
+#     等有了 macOS runner（绑定付款方式 / self-hosted / 换成有配额的账号）再改成自动跑。
 
 on:
   workflow_dispatch:
