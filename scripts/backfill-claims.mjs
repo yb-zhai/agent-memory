@@ -85,8 +85,8 @@ for (const [, list] of groups) {
 
 // ③ 报告
 const byType = {}
-for (const g of groups) {
-  const p = g[0][0].split('|')[0]
+for (const [key] of groups) {
+  const p = key.split('|')[0]
   byType[p] = (byType[p] || 0) + 1
 }
 console.log(JSON.stringify({
