@@ -9,6 +9,63 @@
 
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
+
+## [2.7.0](https://github.com/yb-zhai/agent-memory/compare/v2.6.0...v2.7.0) (2026-11-30)
+
+### Added
+
+* **mcp:** recall 支持 strategy（lex/graph/hybrid）+ 新增 explain_recall 工具 ([80e21b7](https://github.com/yb-zhai/agent-memory/commit/80e21b7981d7009e675c102b6e7e5d3907a33c36))
+* **panel:** 召回策略下拉 + 解释气泡（可解释性上到面板） ([c277933](https://github.com/yb-zhai/agent-memory/commit/c27793303c901308d67b4e16f6a7c42207efed06))
+* **scripts:** 新增 setup:ocr 一键装 OCR 依赖，并探测系统语言包 ([593e3ea](https://github.com/yb-zhai/agent-memory/commit/593e3eadf9a6aad2b13cdfe81f0b512bdb4a22e9))
+* **scripts:** ingest-doc 支持扫描版 PDF（--ocr，用 Windows 自带 OCR） ([f3aed5c](https://github.com/yb-zhai/agent-memory/commit/f3aed5c5fb5a57b6078bf861e8b19dc886e6c12b))
+* **scripts:** OCR 跨平台——mac/Linux 走 tesseract，setup:ocr 按平台选引擎 ([45e4438](https://github.com/yb-zhai/agent-memory/commit/45e4438c06c9f24182ad4d5849a3d9c8e1857b32))
+
+### Fixed
+
+* **release:** 白名单写法改成 docs/* + -export-ignore（整目录剪掉后反悔无效） ([af403ed](https://github.com/yb-zhai/agent-memory/commit/af403ed2817301e0939cd78adb28131b1ab6f7f6))
+* **scripts:** 回填报告的 groupsByPredicate 键取错 ([118caf8](https://github.com/yb-zhai/agent-memory/commit/118caf8dffdd9b24016db8c80789d77a416fb2ad))
+
+### Docs
+
+* 版本表同步到 2.6.0 ([e0bd061](https://github.com/yb-zhai/agent-memory/commit/e0bd06181bc28c5194df492f5253f584f286aa84))
+* **changelog:** 1.3.8 初版说明补根提交锚点，并加规则 I 校验「最早节必须有锚点」 ([ed427a2](https://github.com/yb-zhai/agent-memory/commit/ed427a2d9a5a3cc030a87bcb82fa67eb2037066e))
+* **changelog:** 逐版核对——去掉 3 份重复前言、修 3 处版本归属、补 4 条漏记 ([b917c8a](https://github.com/yb-zhai/agent-memory/commit/b917c8aee4c65722ddd157b365a112d8a19a312b))
+* **readme:** 安装章节补体积口径——代码本体约 0.5 MB / 下载约 1.3 MB ([717c76c](https://github.com/yb-zhai/agent-memory/commit/717c76c20e51629838aac89ebc952ec0aa6cf516))
+* **readme:** 顶部加「最近更新」，把四项能力写进 README ([a3a30a2](https://github.com/yb-zhai/agent-memory/commit/a3a30a20f1715e44c6e1f7e43187b7dae8b47bd8))
+* **readme:** 指向 docs/ 的相对链接改成 GitHub 绝对地址（安装包已不含 docs/） ([b87cc6e](https://github.com/yb-zhai/agent-memory/commit/b87cc6e878f9ee58ccd8454427e0d1d4c9f5173d))
+
+### Chore
+
+* **check:** 不加「引用条数下限」；改为要求发版提交必须带版本号 ([522b6f7](https://github.com/yb-zhai/agent-memory/commit/522b6f7d4df80dcf8d385b0126cf54bb26fd3daa))
+* **check:** 规则 I 的 merge-base 只用于最早 tag，并写明为什么不能套到中间节 ([fc4a8b8](https://github.com/yb-zhai/agent-memory/commit/fc4a8b85ed108b9394c9a022c82e74027d171bcd))
+* **check:** 回溯整理节也纳入校验——按 feat/fix 覆盖 + 条目跨节重复 ([dcbe6cc](https://github.com/yb-zhai/agent-memory/commit/dcbe6cc3cae51524738963585a494cc148a8a9b2))
+* **check:** 全库扫描「发版标签不带版本号」并前移到提交时拦截 ([8b7a8c0](https://github.com/yb-zhai/agent-memory/commit/8b7a8c02361dc82f38affbe15df12d15b12176af))
+* **check:** 新增 check:changelog，把「前言重复 / 版本归属 / 漏记」做成机器检查 ([ac6de31](https://github.com/yb-zhai/agent-memory/commit/ac6de3118fd16468c9e33d689b4e24b0d24911e5))
+* **check:** E/F 共用 RELEASE_RE 排除口径，补上 chore(release)! 形式 ([e63e332](https://github.com/yb-zhai/agent-memory/commit/e63e332afa2271be827069c0a8290df02d875288))
+* **release:** 发布物排除 docs/（export-ignore）—— 下载从 6.07 MB 降到约 0.2 MB ([d2a2683](https://github.com/yb-zhai/agent-memory/commit/d2a268339e565baaebf934108a56860663734222))
+* **release:** README 里直接嵌入的 3 张展示图随包发布（docs/ 白名单） ([199c7c6](https://github.com/yb-zhai/agent-memory/commit/199c7c627bacf1757e01d26e428ac412a8eb8b51))
+* **scripts:** 新增 ingest-doc——把 PDF/文档喂进记忆库（可选外部转换器，零硬依赖） ([c15b830](https://github.com/yb-zhai/agent-memory/commit/c15b8309afdc523cffc4846f93635cec26fee70d))
+
+### Test
+
+* **ingest:** check:ingest 增加 OCR 可选检测——缺依赖/无中文语言包时优雅跳过 ([01111d4](https://github.com/yb-zhai/agent-memory/commit/01111d43b35c394f66859fa2d69b95644a57431e))
+
+### CI
+
+* 加一次性清理 workflow，用 GITHUB_TOKEN 删除失败的旧 run 46454268523 ([ab68260](https://github.com/yb-zhai/agent-memory/commit/ab682600e4c3231ba766da01a89642dcf7ed88f8))
+* 清理完成，移除 OCR workflow 里的临时清理步骤 ([c1dfa63](https://github.com/yb-zhai/agent-memory/commit/c1dfa630b3c571bb4458d04f9012d7312289e4ad))
+* 清理完成，移除一次性 cleanup workflow ([b69a2ee](https://github.com/yb-zhai/agent-memory/commit/b69a2ee7f545b10cef59e426eeeaff259f0b4263))
+* 一次性清理绿色 cleanup run（含自删） ([4da0e32](https://github.com/yb-zhai/agent-memory/commit/4da0e328371726d8ec378e922675f5ff632607f4))
+* 移除 cleanup workflow 文件（其定义与 run 由下一步 API 清理） ([eb76bf7](https://github.com/yb-zhai/agent-memory/commit/eb76bf78b4fee64a26e0fc22990586e4e8d29b84))
+* cleanup 删除 workflow 定义本身（连带清掉它自己的 run） ([42df99e](https://github.com/yb-zhai/agent-memory/commit/42df99ed8f2582c3b0c75ffc0e8f1d3808167a69))
+* cleanup 再删两条被取消的实验 run（46456351943 / 46458733130） ([bb47b8d](https://github.com/yb-zhai/agent-memory/commit/bb47b8de588c6bdcf664eacecd58dbef47daebe5))
+* **ocr:** 拆成 Linux 自动 / macOS 手动两个 workflow ([1e753e5](https://github.com/yb-zhai/agent-memory/commit/1e753e5e026ef85bc67a8d4a67608f1e0b218c6f))
+* **ocr:** 改为 macOS + Linux 矩阵；macOS 用 macos-14 显式镜像 ([230ea22](https://github.com/yb-zhai/agent-memory/commit/230ea2287ce4f7710a41cd740e30bceb13d43a30))
+* **ocr:** 加 macOS workflow——brew tesseract + chi_sim + venv 渲染依赖，实跑 setup:ocr 与 check:ingest ([e6bed0a](https://github.com/yb-zhai/agent-memory/commit/e6bed0a4b9b8b64d9cd89f827dac1a359b3c2e15))
+* **ocr:** macOS job 改为仅 workflow_dispatch——本仓库分配不到 macOS runner ([86f0755](https://github.com/yb-zhai/agent-memory/commit/86f0755007c28abef527ddc14c46b776cf96303c))
+* **temp:** 借 OCR run 的 actions:write 删除 Cleanup workflow 定义与遗留 run ([6ac5445](https://github.com/yb-zhai/agent-memory/commit/6ac5445160d96bcac1f08adef5b0ca1697ae8fcf))
+* **temp:** 删除两条遗留的 Cleanup run（46460964022 / 46460723516） ([ab408c2](https://github.com/yb-zhai/agent-memory/commit/ab408c2b02712a575668fc8ae9ad1459db151b18))
+
 > 从 1.3.14 起，以下条目由 `npm run release` 自动生成，不再手工维护；
 > 1.3.13 及更早版本为回溯整理，内容已按各 tag 实际包含的提交核对（2026-11-30），
 > 每个功能至少附一笔代表提交的链接，方便核对归属。
