@@ -20,7 +20,6 @@ on:
 
 permissions:
   contents: write # 失败时把日志推到 ci-logs/Linux 分支
-  actions: write # 临时：清理一次性的 Cleanup workflow
 
 jobs:
   check-ingest-linux:
@@ -84,19 +83,3 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      # 临时步骤：删除两条遗留的「Cleanup workflow runs」run（workflow 定义已删，run 仍残留）。
-      # 清理完成后本步骤会被移除。
-      - name: 临时清理遗留的 Cleanup run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          for id in 46460964022 46460723516; do
-            code=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$REPO/actions/runs/$id")
-            echo "delete run $id -> HTTP $code"
-            [ "$code" = "204" ] || exit 1
-          done
