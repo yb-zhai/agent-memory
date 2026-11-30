@@ -81,7 +81,7 @@ function detectOcr() {
   const py = findPython()
   if (!py) return { ok: false, reason: '没找到 python（OCR 需要它渲染 PDF 页面）' }
   if (spawnSync(py, ['-c', 'import pypdfium2, PIL'], { encoding: 'utf8' }).status !== 0) {
-    return { ok: false, reason: '未安装 pypdfium2 / Pillow（pip install --user pypdfium2 Pillow）', py }
+    return { ok: false, reason: '未安装 pypdfium2 / Pillow（跑 npm run setup:ocr，或 pip install --user pypdfium2 Pillow）', py }
   }
   if (!which('powershell')) return { ok: false, reason: '没找到 powershell', py }
   if (!fs.existsSync(OCR_PS1)) return { ok: false, reason: '缺少 scripts/ocr-win.ps1', py }

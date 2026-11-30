@@ -74,7 +74,8 @@
     "check:downstream": "node scripts/check-downstream.mjs",
     "check:downstream:strict": "node scripts/check-downstream.mjs --strict",
     "backfill:claims": "node scripts/backfill-claims.mjs",
-    "ingest": "node scripts/ingest-doc.mjs"
+    "ingest": "node scripts/ingest-doc.mjs",
+    "setup:ocr": "node scripts/setup-ocr.mjs"
   },
   "dsh": {
     "bundle": {

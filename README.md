@@ -720,7 +720,9 @@ node scripts/ingest-doc.mjs 扫描件.pdf --ocr --dry-run  # 扫描版 PDF：渲
 自动把每页渲染成 PNG，再交给 **Windows 自带 OCR**（`Windows.Media.Ocr`，离线、不上传）。
 
 ```powershell
-pip install --user pypdfium2 Pillow        # 渲染页面（约 23 MB）；OCR 引擎是系统自带的
+npm run setup:ocr                              # 一键装 pypdfium2 + Pillow，并探测系统 OCR 语言包
+#   网络慢可加镜像：npm run setup:ocr -- --mirror https://mirrors.aliyun.com/pypi/simple/
+#   等价手动：pip install --user pypdfium2 Pillow（约 23 MB）；OCR 引擎是系统自带的
 node scripts/ingest-doc.mjs 合同扫描件.pdf --ocr --dry-run
 node scripts/ingest-doc.mjs 合同扫描件.pdf --ocr --remember
 # 可选：--ocr-scale 2（渲染倍率，默认 2，越高越清晰也越慢）
