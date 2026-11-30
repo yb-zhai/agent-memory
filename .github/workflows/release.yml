@@ -1,0 +1,71 @@
+name: Release
+
+# 用仓库自己的 GITHUB_TOKEN 创建 GitHub Release（本机没有可用的 API token，
+# 但 Actions 里的 token 有 contents:write）。发布说明从 CHANGELOG.md 对应版本节提取。
+#
+# 用法：
+#   - push 修改本文件：自动为「最新 tag」建 Release
+#   - 或 Actions 页面手动 dispatch，传 tag（如 v2.7.0）
+# npm publish 保持关闭（release-it 的 npm.publish=false，这里也不碰 npm）。
+
+on:
+  push:
+    paths:
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的 tag（留空=最新 tag）'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 解析 tag 与发布说明
+        id: notes
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          TITLE: 'v2.7.0 — 可解释召回（MCP + 面板）'
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-$(git describe --tags --abbrev=0)}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "title=$TITLE" >> "$GITHUB_OUTPUT"
+          VERSION="${TAG#v}"
+          cat > extract.mjs <<'EOF'
+          import fs from 'node:fs'
+          const version = process.argv[2]
+          const lines = fs.readFileSync('CHANGELOG.md', 'utf8').split('\n')
+          const start = lines.findIndex((l) => l.startsWith(`## [${version}]`))
+          if (start < 0) { console.error(`CHANGELOG 里找不到 ${version}`); process.exit(1) }
+          let end = lines.length
+          for (let i = start + 1; i < lines.length; i++) {
+            if (lines[i].startsWith('## [')) { end = i; break }
+          }
+          process.stdout.write(lines.slice(start, end).join('\n').trim() + '\n')
+          EOF
+          node extract.mjs "$VERSION" > notes.md
+          echo '--- notes ---'
+          head -n 20 notes.md
+
+      - name: 创建 Release（已存在则跳过）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.notes.outputs.tag }}
+          TITLE: ${{ steps.notes.outputs.title }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json tagName >/dev/null 2>&1; then
+            echo "release $TAG 已存在，跳过"
+            exit 0
+          fi
+          gh release create "$TAG" --title "$TITLE" --notes-file notes.md
