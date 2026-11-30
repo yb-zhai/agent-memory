@@ -12,11 +12,14 @@
  *
  * 检查项：
  *   A. `# Changelog` 只能出现 1 次
- *   B. 版本节严格递减、无重复
+ *   B. 版本节严格递减、无重复、都不为空节
  *   C. 每个版本节都有对应 tag（vX.Y.Z），每个 tag 都有节
- *   D. 1.3.14 起的自动生成节：区间内的非 chore(release) 提交必须都被引用，
- *      且引用的提交必须落在本节区间内
- *   E. 节日期与 tag 提交日期相差 > 1 天时告警（不阻断）
+ *   D. 引用的提交必须落在本节区间（抓「记到隔壁版本」/哈希写错）
+ *   E. 自动生成节（1.3.14 起）：区间内非 chore(release) 提交必须全被引用
+ *   F. 回溯整理节（1.3.13 及更早）：区间内每个 feat/fix 类提交（按 subject 去重）
+ *      至少被引用一次 —— 手写节不必列 docs/chore，但不能整块漏掉某个功能
+ *   G. 同一条 bullet 文本不得出现在两个节里（抓「一行抄进两节」）
+ *   H. 节日期与 tag 提交日期相差 > 1 天时告警（不阻断）
  *
  * 用法：
  *   node scripts/check-changelog.mjs          只提示（默认，不阻断）
@@ -30,12 +33,19 @@ import path from 'node:path'
 const STRICT = process.argv.includes('--strict')
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-// 1.3.13 及更早是「回溯整理」的手写节，本来就不带提交链接，不参与 D 项
+// 1.3.13 及更早是手写的「回溯整理」节，不带逐条链接；自 1.3.14 起由 release-it 生成
 const RETROSPECTIVE_MAX = '1.3.13'
+// 手写节也要覆盖的功能类提交（docs / chore / test / ci 不强制）
+const FEATURE_RE = /^(feat|fix|perf|revert|refactor)(\(|!|:)/
 
 const problems = []
 const warnings = []
 const bad = (msg) => problems.push(msg)
+
+const cmp = (a, b) => {
+  const pa = a.split('.').map(Number); const pb = b.split('.').map(Number)
+  return pa[0] - pb[0] || pa[1] - pb[1] || pa[2] - pb[2]
+}
 
 function git(...args) {
   return execFileSync('git', ['-C', REPO_ROOT, ...args], { encoding: 'utf8' }).trim()
@@ -65,29 +75,29 @@ for (let i = 0; i < lines.length; i++) {
   const m = lines[i].match(/^## \[(\d+\.\d+\.\d+)\]/)
   if (!m) continue
   const dateM = lines[i].match(/\((\d{4}-\d{2}-\d{2})\)/) || lines[i].match(/- (\d{4}-\d{2}-\d{2})/)
-  sections.push({ version: m[1], date: dateM ? dateM[1] : null, line: i + 1, hashes: [] })
+  sections.push({ version: m[1], date: dateM ? dateM[1] : null, line: i + 1, hashes: [], body: [], bullets: [] })
 }
-if (sections.length === 0) {
-  bad('没有解析到任何 `## [x.y.z]` 版本节。')
-}
+if (sections.length === 0) bad('没有解析到任何 `## [x.y.z]` 版本节。')
 
 for (let s = 0; s < sections.length; s++) {
   const start = sections[s].line
   const end = s + 1 < sections.length ? sections[s + 1].line - 1 : lines.length
   for (const ln of lines.slice(start, end)) {
+    sections[s].body.push(ln)
     for (const m of ln.matchAll(/commit\/([0-9a-f]{7,40})/g)) sections[s].hashes.push(m[1].slice(0, 7))
+    if (/^\s*[-*]\s+/.test(ln)) sections[s].bullets.push(ln)
   }
 }
 
-// ── B. 顺序与重复 ───────────────────────────────────────────
-const cmp = (a, b) => {
-  const pa = a.split('.').map(Number); const pb = b.split('.').map(Number)
-  return pa[0] - pb[0] || pa[1] - pb[1] || pa[2] - pb[2]
-}
+// ── B. 顺序、重复、空节 ─────────────────────────────────────
 for (let i = 1; i < sections.length; i++) {
   if (cmp(sections[i - 1].version, sections[i].version) <= 0) {
     bad(`版本节顺序/重复有问题：第 ${sections[i].line} 行 ${sections[i].version} 没有小于上一节 ${sections[i - 1].version}。`)
   }
+}
+for (const sec of sections) {
+  const hasContent = sec.body.some((l) => l.trim() && !/^#{1,6}\s/.test(l))
+  if (!hasContent) bad(`${sec.version}（第 ${sec.line} 行）是空节：只有标题，没有条目或说明。`)
 }
 
 // ── C. tag 对齐 ────────────────────────────────────────────
@@ -95,7 +105,7 @@ let tags = []
 try {
   tags = git('tag', '--sort=v:refname').split('\n').filter(Boolean)
 } catch {
-  console.log('[changelog] 不在 git 仓库里（或没有 tag），跳过 C/D/E 项')
+  console.log('[changelog] 不在 git 仓库里（或没有 tag），跳过 C~H 项')
 }
 const tagSet = new Set(tags)
 for (const sec of sections) {
@@ -106,14 +116,15 @@ for (const t of tags) {
   if (!sections.find((s) => s.version === v)) bad(`tag ${t} 在 CHANGELOG 里没有对应版本节。`)
 }
 
-// ── D. 区间提交 vs 引用（1.3.14 起）─────────────────────────
+// ── D/E/F. 区间提交 vs 引用 ────────────────────────────────
 for (const sec of sections) {
-  if (!tags.length || cmp(sec.version, RETROSPECTIVE_MAX) <= 0) continue
+  if (!tags.length) continue
   const tag = `v${sec.version}`
   const idx = tags.indexOf(tag)
   if (idx < 0) continue
   const prev = idx > 0 ? tags[idx - 1] : null
-  if (!prev) continue
+  if (!prev) continue // 最早的 tag 没有区间可比
+
   let commits = []
   try {
     commits = git('log', '--format=%h\t%s', `${prev}..${tag}`).split('\n').filter(Boolean).map((l) => {
@@ -123,21 +134,66 @@ for (const sec of sections) {
   } catch {
     continue
   }
-  const expected = commits.filter((c) => !/^chore\(release\):/.test(c.subject))
   const listed = new Set(sec.hashes)
   const rangeHashes = new Set(commits.map((c) => c.h))
-  const missing = expected.filter((c) => !listed.has(c.h))
+
+  // D. 引用必须在本区间
   const outside = [...listed].filter((h) => !rangeHashes.has(h))
-  if (missing.length) {
-    bad(`${sec.version} 漏记 ${missing.length} 条（${prev}..${tag}）：\n` +
-      missing.map((c) => `      ${c.h}  ${c.subject}`).join('\n'))
-  }
   if (outside.length) {
-    bad(`${sec.version} 引用了不在本节区间的提交：${outside.join(', ')}（版本归属或哈希写错）`)
+    bad(`${sec.version} 引用了不在本节区间（${prev}..${tag}）的提交：${outside.join(', ')}` +
+      '（版本归属写错，或哈希抄错）')
+  }
+
+  if (cmp(sec.version, RETROSPECTIVE_MAX) <= 0) {
+    // F. 手写节：每个 feat/fix 类提交（按 subject 去重）至少被引用一次。
+    // 去重键去掉 subject 末尾的括号说明 —— 历史上一条功能会按文件拆成多笔提交，
+    // 例如「namespace multi-bank support (server.json) / (mcp-server.mjs)」是同一件事。
+    const groupKey = (subject) => subject.replace(/\s*\([^)]*\)\s*$/, '').trim()
+    const groups = new Map()
+    for (const c of commits) {
+      if (!FEATURE_RE.test(c.subject)) continue
+      const k = groupKey(c.subject)
+      if (!groups.has(k)) groups.set(k, [])
+      groups.get(k).push(c)
+    }
+    const uncovered = [...groups].filter(([, cs]) => !cs.some((c) => listed.has(c.h)))
+    if (uncovered.length) {
+      bad(`${sec.version}（手写回溯节）有 ${uncovered.length} 个功能提交没被本节引用（${prev}..${tag}），` +
+        '可能是漏记，也可能记到了别的版本：\n' +
+        uncovered.map(([, cs]) => `      ${cs[0].h}  ${cs[0].subject}`).join('\n'))
+    }
+  } else {
+    // E. 自动生成节：区间内除 release 提交外都要被列出
+    const expected = commits.filter((c) => !/^chore\(release\):/.test(c.subject))
+    const missing = expected.filter((c) => !listed.has(c.h))
+    if (missing.length) {
+      bad(`${sec.version} 漏记 ${missing.length} 条（${prev}..${tag}）：\n` +
+        missing.map((c) => `      ${c.h}  ${c.subject}`).join('\n'))
+    }
   }
 }
 
-// ── E. 日期偏差（只告警）───────────────────────────────────
+// ── G. 条目跨节重复 ────────────────────────────────────────
+const normalize = (ln) => ln
+  .replace(/\[[^\]]*\]\([^)]*\)/g, '') // 去 markdown 链接
+  .replace(/[*`_]/g, '')
+  .replace(/[\s，。、；：,.;:!?！？（）()「」《》—\-/]/g, '')
+  .toLowerCase()
+const seenBullet = new Map()
+for (const sec of sections) {
+  for (const ln of sec.bullets) {
+    const key = normalize(ln)
+    if (!key) continue
+    if (seenBullet.has(key) && seenBullet.get(key) !== sec.version) {
+      bad(`同一条条目出现在两个版本节：${seenBullet.get(key)} 与 ${sec.version} ——「${ln.trim().slice(0, 60)}」` +
+        '（多半是把内容抄到了隔壁版本）')
+    } else {
+      seenBullet.set(key, sec.version)
+    }
+  }
+}
+
+// ── H. 日期偏差（只告警）───────────────────────────────────
 if (tags.length) {
   for (const sec of sections) {
     if (!sec.date) continue
@@ -152,8 +208,7 @@ if (tags.length) {
 }
 
 // ── 输出 ───────────────────────────────────────────────────
-const summary = `[changelog] ${sections.length} 个版本节，${tags.length} 个 tag，${problems.length} 个问题`
-console.log(summary)
+console.log(`[changelog] ${sections.length} 个版本节，${tags.length} 个 tag，${problems.length} 个问题`)
 if (warnings.length) {
   console.log('\n告警（不阻断）：')
   for (const w of warnings) console.log('  - ' + w)

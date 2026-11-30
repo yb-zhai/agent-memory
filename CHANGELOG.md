@@ -10,7 +10,8 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 > 从 1.3.14 起，以下条目由 `npm run release` 自动生成，不再手工维护；
-> 1.3.13 及更早版本为回溯整理，内容已按各 tag 实际包含的提交核对（2026-11-30）。
+> 1.3.13 及更早版本为回溯整理，内容已按各 tag 实际包含的提交核对（2026-11-30），
+> 每个功能至少附一笔代表提交的链接，方便核对归属。
 > 结构由 `node scripts/check-changelog.mjs` 校验（`--strict` 阻断发版）。
 
 
@@ -296,11 +297,11 @@ Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来�
 
 ### Added
 
-- **install:** 安装器自更新 —— 在动任何文件之前检查脚本自身是否落后于仓库，`-SelfUpdate` 可自动拉取并用新版重新执行；工作区脏、分叉、非 git 目录或连不上远程时一律跳过，绝不覆盖用户改动。
+- **install:** 安装器自更新 —— 在动任何文件之前检查脚本自身是否落后于仓库，`-SelfUpdate` 可自动拉取并用新版重新执行；工作区脏、分叉、非 git 目录或连不上远程时一律跳过，绝不覆盖用户改动。 ([73069be](https://github.com/yb-zhai/agent-memory/commit/73069be9422644a0d18750e18158cd62f107924e))
 
 ### Fixed
 
-- 旧版用户无法用上新校验的问题：`install.ps1` 此前不会自更新，停在旧版的用户无论下载多新的包都跑旧安装器。
+- 旧版用户无法用上新校验的问题：`install.ps1` 此前不会自更新，停在旧版的用户无论下载多新的包都跑旧安装器。 ([73069be](https://github.com/yb-zhai/agent-memory/commit/73069be9422644a0d18750e18158cd62f107924e))
 
 > **注意**：自更新逻辑需要脚本本身更新过一次才生效。1.3.12 及更早的用户请先手动 `git pull` 一次。
 
@@ -308,45 +309,45 @@ Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来�
 
 ### Added
 
-- **install:** 升级前校验包内版本号自洽，版本不一致时在**修改任何文件之前**中止安装，并给出可操作的处理办法。
+- **install:** 升级前校验包内版本号自洽，版本不一致时在**修改任何文件之前**中止安装，并给出可操作的处理办法。 ([b6a772e](https://github.com/yb-zhai/agent-memory/commit/b6a772e8d438a4d2ea4985480edf6cb12a002fdd))
 
 ### Fixed
 
-- **memory:** 启动时清理残留的原子写临时文件（`index.json.tmp-<pid>-<hex>`）。只删属于本进程或所属进程已退出的，多实例并存时保留其他进程正在写的文件。
-- 引擎层告警此前被静默丢弃：`lib/engine.mjs` 构造本地引擎时未注入日志函数，导致 `_log()` 全部空操作。现已接上。
+- **memory:** 启动时清理残留的原子写临时文件（`index.json.tmp-<pid>-<hex>`）。只删属于本进程或所属进程已退出的，多实例并存时保留其他进程正在写的文件。 ([ec4eda0](https://github.com/yb-zhai/agent-memory/commit/ec4eda0847a9ba81f8e8a9429ba829ab96604eb6))
+- 引擎层告警此前被静默丢弃：`lib/engine.mjs` 构造本地引擎时未注入日志函数，导致 `_log()` 全部空操作。现已接上。 ([ec4eda0](https://github.com/yb-zhai/agent-memory/commit/ec4eda0847a9ba81f8e8a9429ba829ab96604eb6))
 
 ## [1.3.11] - 2026-11-24
 
 ### Added
 
-- **memory:** 查询扩展三路补偿 + 召回效果实测报告与评测工具链。
-- **memory:** 错别字词表修正，支持 `user-dict.json` 外置词表。
-- **panel:** worker 状态灯改为六态（绿 / 粉区分 auto / manual），额度灯改为三态闪烁；manual 待机标签改为「定时」。
+- **memory:** 查询扩展三路补偿 + 召回效果实测报告与评测工具链 ([47df88a](https://github.com/yb-zhai/agent-memory/commit/47df88a5616e5372d5cb30425cdb41c069acc9a0))
+- **memory:** 错别字词表修正，支持 `user-dict.json` 外置词表 ([336a2fe](https://github.com/yb-zhai/agent-memory/commit/336a2fe4cc9e4c241bbb275d0eec3d1ba3f3bfa4))
+- **panel:** worker 状态灯改为六态（绿 / 粉区分 auto / manual），额度灯改为三态闪烁；manual 待机标签改为「定时」 ([851a417](https://github.com/yb-zhai/agent-memory/commit/851a417ad46a6a5cd691c8645d9d343663a01dfa), [67d7ddf](https://github.com/yb-zhai/agent-memory/commit/67d7ddfa12e0c02c97edf249865264dc61499e36), [ba090d3](https://github.com/yb-zhai/agent-memory/commit/ba090d326bb4ddb6a69a76fcee23e9d439d01fed), [cf8ddff](https://github.com/yb-zhai/agent-memory/commit/cf8ddff81545ecac335df528131dfabd725569c2))
 
 ### Fixed
 
-- **memory:** 画像摘要重复写入 —— `refreshSummary` 在内容未变时仍无条件 `_rewriteNode`，而服务每 1.5 秒 tick 一次，**运行一天可累积数万行**。现改为内容未变即跳过，并给摘要刷新加 5 分钟节流。该缺陷自首版起即存在。
-- **server:** 端口冲突时不再递增换端口，杜绝多实例并存。
-- 对齐 `server.js` 的 `VERSION` 与 `package.json`（此前停在 1.3.8）。
+- **memory:** 画像摘要重复写入 —— `refreshSummary` 在内容未变时仍无条件 `_rewriteNode`，而服务每 1.5 秒 tick 一次，**运行一天可累积数万行**。现改为内容未变即跳过，并给摘要刷新加 5 分钟节流。该缺陷自首版起即存在。 ([9acc75b](https://github.com/yb-zhai/agent-memory/commit/9acc75bd781809fb7fbb58985bc99393533774f7))
+- **server:** 端口冲突时不再递增换端口，杜绝多实例并存 ([80691f4](https://github.com/yb-zhai/agent-memory/commit/80691f475a827417a98fa23155b7ff60b4f3d383))
+- 对齐 `server.js` 的 `VERSION` 与 `package.json`（此前停在 1.3.8） ([4c4281e](https://github.com/yb-zhai/agent-memory/commit/4c4281e28da4a8552408d45e2313b8550b031f30))
 
 ## [1.3.10] - 2026-11-23
 
 ### Fixed
 
-- 长文本分块 + 超级节点度数上限。
+- 长文本分块 + 超级节点度数上限 ([d16c5e1](https://github.com/yb-zhai/agent-memory/commit/d16c5e190d8b991504e0986d4337f54f6c23dee2))
 
 ### Changed
 
-- 自动 / 手动压缩的收尾修补（功能主体在 1.3.9）。
+- 自动 / 手动压缩的收尾修补（功能主体在 1.3.9） ([3c95d74](https://github.com/yb-zhai/agent-memory/commit/3c95d74d80db279e04fed9d7ddd5b9b1ee0d32a7))
 
 ## [1.3.9] - 2026-11-23
 
 ### Added
 
-- 自动 / 手动压缩（engine / MCP / HTTP / 面板 / CLI 全覆盖）。
-- 命名空间（namespace）多库支持。
-- 零依赖本地 MCP server。
-- 面板召回按钮防抖（in-flight 守卫 + 2 秒冷却）。
+- 自动 / 手动压缩（engine / MCP / HTTP / 面板 / CLI 全覆盖） ([4ce8e97](https://github.com/yb-zhai/agent-memory/commit/4ce8e97d1c8fe406a29eda848ab6e1b1a118f7e4))
+- 命名空间（namespace）多库支持 ([fdb5507](https://github.com/yb-zhai/agent-memory/commit/fdb55079b5b19d9de5dffdad4812a76a4c6e111e))
+- 零依赖本地 MCP server ([4157ebd](https://github.com/yb-zhai/agent-memory/commit/4157ebde373945791c9bf3e03ce5ae2e74dbd3ba))
+- 面板召回按钮防抖（in-flight 守卫 + 2 秒冷却） ([1fa9772](https://github.com/yb-zhai/agent-memory/commit/1fa97722a0318f8536c85bb5781512d4da95c59f))
 
 ## [1.3.8] - 2026-11-21
 
