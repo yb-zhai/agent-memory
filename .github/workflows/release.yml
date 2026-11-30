@@ -23,6 +23,7 @@ on:
 
 permissions:
   contents: write
+  actions: write # 临时：清理实验 dispatch run
 
 jobs:
   release:
@@ -91,4 +92,18 @@ jobs:
             exit 0
           fi
           gh release create "$TAG" --title "$TITLE" --notes-file notes.md
+
+      # 临时：清理 6 条实验 dispatch run（清理后移除）
+      - name: 临时清理实验 run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for rid in 46479284229 46479309577 46479346688 46479384196 46479412578 46479435812; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE \
+              -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+              "https://api.github.com/repos/$REPO/actions/runs/$rid")
+            echo "delete run $rid -> HTTP $code"
+          done
 
