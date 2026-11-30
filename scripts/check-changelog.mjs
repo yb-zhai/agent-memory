@@ -42,6 +42,9 @@ const RETROSPECTIVE_MAX = '1.3.13'
 // E 与 F 共用这一个排除口径，避免两边判断不一致。
 // **必须带版本号**才算发版提交：2.0.3 里有一笔 `chore(release): 发版前检查 README 版本表…`，
 // 它其实是「加检查脚本」这个真实改动，只是标签写错；只按前缀排除的话，这笔改动会被静默漏掉。
+// （另一半原因见 check-commit-prefix.mjs 的同名规则：提交时就先拦一道。）
+// 另：1.3.x 时期的版本号是折在功能提交里的（如 4ce8e97 同时是「压缩」功能与 1.3.8→1.3.9 的升版），
+// 所以那几段没有独立的 chore(release) 提交 —— 这不影响覆盖检查，F 本来就要求那些功能提交被引用。
 const RELEASE_RE = /^chore\(release\)!?:\s*v?\d+\.\d+\.\d+/
 // 手写节也要覆盖的功能类提交（docs / chore / test / ci 不强制）
 const FEATURE_RE = /^(feat|fix|perf|revert|refactor)(\(|!|:)/

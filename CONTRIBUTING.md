@@ -193,6 +193,11 @@ docs/chore/test/build/ci:  不计入版本判定
 > 发版时会自动检查：`scripts/check-commit-prefix.mjs` 扫描上一个 tag 以来的提交，
 > 若发现用了 `feat:` 但标题含「开关 / 配置项 / toggle / option」等关键词，
 > 会列出这些提交并提示改用 `fix:`。默认只提示不阻断，可手动加 `--strict` 改为阻断。
+>
+> **注意三**：`chore(release): …` 必须写版本号（`chore(release): 2.6.0`）。同一脚本会拦下
+> 「声称发版但没写版本号」的提交 —— 2.0.3 有一笔 `chore(release): 发版前检查 README 版本表…`，
+> 实际是加检查脚本（`package.json` 的 `version` 没变），标签写错会让 changelog 的覆盖检查
+> 把这笔真实改动当成发版提交排除掉。只有真正改版本号那一条才用这个标签。
 
 可选作用域：`feat(panel):`、`fix(memory):`、`feat(install):`。
 
