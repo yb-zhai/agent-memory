@@ -195,6 +195,29 @@ function sendJson(res, status, value) {
   res.end(body)
 }
 
+// ── 召回策略 / 解释（面板用；MCP 侧是严格校验，这里未知值回落 hybrid） ──
+const STRATEGIES = ['lex', 'graph', 'hybrid']
+
+function normalizeStrategy(raw) {
+  const s = String(raw || '').trim().toLowerCase()
+  return STRATEGIES.includes(s) ? s : 'hybrid'
+}
+
+/** 把一条命中拼成人话解释：参与打分的因子 + 命中词 */
+function buildStrategyWhy(hit, strategy) {
+  const p = (hit && hit.parts) || {}
+  const fmt = (x) => (Number.isFinite(Number(x)) ? Number(x).toFixed(3) : '—')
+  const bits = []
+  if (strategy === 'lex') bits.push(`词法 ${fmt(p.lexical ?? (hit && hit.score))}`)
+  else if (strategy === 'graph') bits.push(`词法 ${fmt(p.lexical)} × 图权重 ${fmt(p.graph ?? 1)}`)
+  else {
+    bits.push(`词法 ${fmt(p.lexical)} × 衰减 ${fmt(p.decay ?? 1)} × 重要性 ${fmt(p.importance ?? 1)} × 图权重 ${fmt(p.graph ?? 1)}`)
+  }
+  const terms = ((hit && hit.matchedTerms) || []).map((t) => t.term).filter(Boolean).slice(0, 6)
+  if (terms.length) bits.push(`命中词：${terms.join('、')}`)
+  return bits.join('；')
+}
+
 export class MemoryNebulaServer {
   constructor(cfg) {
     this.cfg = cfg
@@ -545,6 +568,10 @@ export class MemoryNebulaServer {
   async handleRecall(url, res) {
     const query = String(url.searchParams.get('q') || '').trim()
     if (!query) { sendJson(res, 400, { error: 'missing q' }); return }
+    const strategy = normalizeStrategy(url.searchParams.get('strategy'))
+    // hybrid 是默认的四臂融合路径（fragments + Hindsight + RRF），保持原样；
+    // lex / graph 走本地引擎的单臂策略，结果形状对齐 fragments 的字段。
+    if (strategy !== 'hybrid') { await this.handleStrategyRecall(query, strategy, res); return }
     const started = Date.now()
     const result = await this.recall(query, { topK: this.cfg.recallTopK, budgetChars: this.cfg.budgetChars })
     const latency = Date.now() - started
@@ -655,6 +682,7 @@ export class MemoryNebulaServer {
     this.lastRecall = {
       type: 'recall',
       query,
+      strategy,
       seeds,
       fragments: result.fragments || [],
       text: result.text || '',
@@ -675,6 +703,7 @@ export class MemoryNebulaServer {
     this.broadcast(this.lastRecall)
     sendJson(res, 200, {
       query,
+      strategy,
       latency_ms: latency,
       fragments: result.fragments || [],
       text: result.text || '',
@@ -685,6 +714,145 @@ export class MemoryNebulaServer {
       meta,
       fresh: true,
       mode: this.engine.mode,
+    })
+  }
+
+  /** 按单臂策略召回（lex / graph）：结果形状对齐 fragments，供面板直接消费。 */
+  async handleStrategyRecall(query, strategy, res) {
+    const local = this.engine && this.engine.local
+    if (!local || !local.mem) { sendJson(res, 503, { error: '本地引擎不可用，无法按策略召回' }); return }
+    const started = Date.now()
+    let hits = []
+    try {
+      hits = await local.recall(query, {
+        strategy,
+        limit: Math.max(1, Math.min(50, this.cfg.recallTopK * 3)),
+        debug: true,
+      })
+    } catch (e) {
+      sendJson(res, 500, { error: e.message || String(e) })
+      return
+    }
+    const latency = Date.now() - started
+    const results = hits.map((h) => ({
+      source: 'local',
+      id: String(h.id || ''),
+      text: String(h.text || '').slice(0, 500),
+      arm: strategy,
+      why: buildStrategyWhy(h, strategy),
+      layer: 'strategy',
+      kind: h.kind || '',
+      hop: 0,
+      score: Number(h.score) || 0,
+      importance: Number(h.importance) || 0,
+      retention: (h.parts && Number(h.parts.decay)) || 0,
+      parts: h.parts || null,
+      matchedTerms: h.matchedTerms || [],
+    }))
+    const seeds = hits.slice(0, 18).map((h) => ({ id: h.id, text: String(h.text || '').slice(0, 120) }))
+    const payload = {
+      type: 'recall',
+      query,
+      strategy,
+      seeds,
+      fragments: [],
+      text: '',
+      hindsight: null,
+      results,
+      activated: [],
+      meta: {
+        source: this.engine.mode,
+        strategy,
+        n_candidates: hits.length,
+        tokensUsed: 0,
+        dropped: 0,
+        arms: {
+          lexical: strategy === 'lex' ? hits.length : 0,
+          activation: 0,
+          graph: strategy === 'graph' ? hits.length : 0,
+          profile: 0,
+        },
+        hindsightCount: 0,
+        expanded: 0,
+      },
+      latency_ms: latency,
+      fresh: true,
+      ts: Date.now() / 1000,
+    }
+    this.lastRecall = payload
+    this.recentQueries = [query, ...this.recentQueries.filter((q) => q !== query)].slice(0, 60)
+    this.broadcast(payload)
+    sendJson(res, 200, {
+      query,
+      strategy,
+      latency_ms: latency,
+      results,
+      seeds,
+      fragments: [],
+      text: '',
+      hindsight: null,
+      activated: [],
+      meta: payload.meta,
+      fresh: true,
+      mode: this.engine.mode,
+    })
+  }
+
+  /** 解释某条记忆为什么被召回：对这个 query 重算一遍打分拆解，按 id 取。 */
+  async handleExplain(url, res) {
+    const query = String(url.searchParams.get('q') || '').trim()
+    const id = String(url.searchParams.get('id') || '').trim()
+    if (!query || !id) { sendJson(res, 400, { error: 'missing q or id' }); return }
+    const strategy = normalizeStrategy(url.searchParams.get('strategy'))
+    const local = this.engine && this.engine.local
+    if (!local || !local.mem) { sendJson(res, 503, { error: '本地引擎不可用' }); return }
+    let hits = []
+    try {
+      hits = await local.recall(query, { strategy, limit: 50, debug: true, trackAccess: false })
+    } catch (e) {
+      sendJson(res, 500, { error: e.message || String(e) })
+      return
+    }
+    const hit = hits.find((h) => String(h.id) === id)
+    if (!hit) {
+      // 混合路径的片段可能由「图/激活」臂召回，压根不在词法候选集里：
+      // 直接读节点给一个诚实的解释，而不是说“找不到”。
+      const node = local.mem && local.mem.nodes && local.mem.nodes.get(id)
+      if (node) {
+        sendJson(res, 200, {
+          found: true,
+          id,
+          query,
+          strategy,
+          kind: node.kind,
+          text: String(node.text || '').slice(0, 300),
+          score: null,
+          parts: null,
+          matchedTerms: [],
+          why: `与 query 没有词面重叠 → 未进入词法候选集；这类片段通常由图扩散/激活臂召回。类型 ${node.kind}，重要性 ${Number(node.importance || 0).toFixed(2)}`,
+        })
+        return
+      }
+      sendJson(res, 200, {
+        found: false,
+        id,
+        query,
+        strategy,
+        reason: '这条不在候选集里：可能和 query 没有共同词，或因为 dormant / archived / 被新陈述取代 / 低于 minScore 被过滤',
+      })
+      return
+    }
+    sendJson(res, 200, {
+      found: true,
+      id,
+      query,
+      strategy,
+      kind: hit.kind,
+      text: hit.text,
+      score: hit.score,
+      parts: hit.parts || null,
+      matchedTerms: hit.matchedTerms || [],
+      why: buildStrategyWhy(hit, strategy),
     })
   }
 
@@ -849,6 +1017,7 @@ export class MemoryNebulaServer {
     if (pathname === '/state') { sendJson(res, 200, await this.currentState()); return }
     if (pathname === '/events') { this.serveEvents(res); return }
     if (pathname === '/recall') { await this.handleRecall(url, res); return }
+    if (pathname === '/explain') { await this.handleExplain(url, res); return }
     if (pathname === '/queries') {
       const queries = this.recentQueries.length ? this.recentQueries : FALLBACK_QUERIES
       sendJson(res, 200, { queries, history: this.recentQueries.length })

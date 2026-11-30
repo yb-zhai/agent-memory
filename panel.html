@@ -72,6 +72,23 @@
 @keyframes ldspin{to{transform:rotate(360deg)}}
 #loading-text{font-family:'Cascadia Mono',Consolas,monospace;font-size:13px;color:#9fd8ef;letter-spacing:.3px}
 #loading-sub{font-size:11px;color:#5c7a90;font-family:'Cascadia Mono',Consolas,monospace}
+/* 召回策略 + 解释气泡：DOM 浮层，不动 canvas */
+#rc-panel{display:none;position:absolute;right:0;top:34px;width:360px;z-index:120;
+    background:rgba(8,16,24,.97);border:1px solid rgba(120,180,220,.25);border-radius:10px;
+    padding:10px 12px;box-shadow:0 12px 32px rgba(0,0,0,.5);font-size:12px;color:#cfe3f2}
+#rc-panel.open{display:block}
+#rc-panel .rc-row{display:flex;align-items:center;gap:8px;margin:6px 0}
+#rc-panel select{background:rgba(3,8,13,.7);border:1px solid rgba(120,180,220,.2);color:#dbe7f3;
+    border-radius:6px;padding:3px 6px;font-size:12px}
+#rc-panel .rc-hint{font-size:10px;color:#7d93a8;margin-top:6px;line-height:1.5}
+#rc-list{margin-top:8px;max-height:300px;overflow:auto}
+.rc-item{border-top:1px dashed rgba(120,180,220,.15);padding:6px 0}
+.rc-item .rc-q{color:#9fd8ef;word-break:break-all;line-height:1.45}
+.rc-item button{background:transparent;border:1px solid rgba(56,225,255,.35);color:#38e1ff;
+    border-radius:6px;font-size:10px;padding:1px 6px;cursor:pointer;margin-top:4px}
+.rc-bubble{display:none;margin-top:6px;padding:8px 10px;border-radius:8px;background:rgba(56,225,255,.07);
+    border:1px solid rgba(56,225,255,.25);font-size:11px;color:#bfe9f7;line-height:1.6;white-space:pre-wrap}
+.rc-bubble.show{display:block}
 </style>
 </head>
 <body>
@@ -113,6 +130,20 @@
         </div>
       </div>
     </span>
+  </span>
+  <span class="cfg-wrap" id="rc-entry">
+    <button id="rc-btn" class="tb-btn">🔎 召回解释</button>
+    <div id="rc-panel">
+      <div class="rc-row"><label>召回策略</label>
+        <select id="rc-strategy">
+          <option value="hybrid" selected>四臂融合（默认）</option>
+          <option value="lex">纯词法（精确匹配）</option>
+          <option value="graph">图权重加强</option>
+        </select>
+      </div>
+      <div class="rc-hint">策略只影响下一次「试一次召回」；点开一条可看它为什么被召回。</div>
+      <div id="rc-list"></div>
+    </div>
   </span>
 </div>
 <div id="quota-banner"></div>
@@ -846,6 +877,7 @@ function onRecall(m, replay) {
   S.pool = m.results || [];
   const t0 = replay ? performance.now() - 60000 : performance.now();
   S.recall = m;
+  S.lastRecallPayload = m;
   S.anim = { t0, query: m.query || '', seeds, results, latency: m.latency_ms || 0, fresh: m.fresh === true, nAct: (m.activated || []).length, meta: m.meta || null };
   applyHops(seeds);
   // 答案：取分数最高的那条的真实文本
@@ -853,6 +885,7 @@ function onRecall(m, replay) {
   S.answer = top ? (top.text || '') : '';
   S.answerT0 = t0 + 900;   // 打字机起点（不再轮换，稍早出字）
   if (top) S.answerSrc = S.answer;
+  if (document.getElementById('rc-panel') && document.getElementById('rc-panel').classList.contains('open')) renderExplainList();
 }
 
 /* ---------------- 召回片段：按真实数据链着色/标注 ----------------
@@ -2797,7 +2830,9 @@ async function runOneRecall(opts) {
     const head = ranked.slice(0, Math.max(1, Math.ceil(ranked.length / 2)));
     const q = head[(Math.random() * head.length) | 0];
     S.pendingAt = performance.now();
-    const resp = await fetch('/recall?q=' + encodeURIComponent(q));
+    const strategy = (document.getElementById('rc-strategy') && document.getElementById('rc-strategy').value) || 'hybrid';
+    S.lastRecallStrategy = strategy;
+    const resp = await fetch('/recall?q=' + encodeURIComponent(q) + '&strategy=' + encodeURIComponent(strategy));
     if (!resp.ok) throw new Error(await resp.text());
     return true;
   } catch (err) {
@@ -2810,6 +2845,55 @@ async function runOneRecall(opts) {
     // 无论成败都留 2s 冷却：给连接池喘息，也给按钮一个明确的「稍候」反馈
     S.recallCoolUntil = performance.now() + 2000;
   }
+}
+
+/* ---------------- 召回策略 + 解释气泡（DOM 浮层，不掺和 canvas 绘制） ---------------- */
+function rcStrategy() {
+  const el = document.getElementById('rc-strategy');
+  return (el && el.value) || 'hybrid';
+}
+
+function renderExplainList() {
+  const box = document.getElementById('rc-list');
+  if (!box) return;
+  const m = S.lastRecallPayload;
+  if (!m || !Array.isArray(m.results) || !m.results.length) {
+    box.innerHTML = '<div class="rc-hint">还没有召回结果：先点画布右上角「试一次召回」。</div>';
+    return;
+  }
+  box.innerHTML = '';
+  m.results.slice(0, 8).forEach((r, i) => {
+    const item = document.createElement('div');
+    item.className = 'rc-item';
+    const q = document.createElement('div');
+    q.className = 'rc-q';
+    q.textContent = `${i + 1}. [${r.kind || r.arm || ''}] ${String(r.text || '').slice(0, 80)}`;
+    const btn = document.createElement('button');
+    btn.textContent = '为什么？';
+    const bubble = document.createElement('div');
+    bubble.className = 'rc-bubble';
+    btn.addEventListener('click', async () => {
+      if (bubble.classList.contains('show')) { bubble.classList.remove('show'); return; }
+      bubble.classList.add('show');
+      bubble.textContent = '查询中…';
+      try {
+        const strategy = (r.arm === 'lex' || r.arm === 'graph') ? r.arm : (m.strategy || rcStrategy());
+        const u = '/explain?q=' + encodeURIComponent(m.query || '') + '&id=' + encodeURIComponent(r.id || '') + '&strategy=' + encodeURIComponent(strategy);
+        const resp = await fetch(u);
+        const j = await resp.json();
+        if (!resp.ok) throw new Error(j.error || ('HTTP ' + resp.status));
+        if (!j.found) { bubble.textContent = j.reason || '没有解释'; return; }
+        const terms = (j.matchedTerms || []).map((t) => `${t.term}(${t.weight})`).join('，');
+        bubble.textContent = `${j.why}\nscore ${j.score} · strategy=${j.strategy}` + (terms ? `\n命中词权重：${terms}` : '');
+      } catch (e) {
+        bubble.textContent = '解释失败：' + (e.message || e);
+      }
+    });
+    item.appendChild(q);
+    item.appendChild(btn);
+    item.appendChild(bubble);
+    box.appendChild(item);
+  });
 }
 
 /* 手动压缩：POST /compact。旧版服务没有该路由（404）时提示重启插件生效。
@@ -3063,6 +3147,12 @@ async function loadWs(retry = 2) {
 }
 loadWs();
 if ($('ws-btn')) $('ws-btn').addEventListener('click', () => $('ws-panel').classList.toggle('open'));
+if ($('rc-btn')) $('rc-btn').addEventListener('click', () => {
+  const p = $('rc-panel');
+  if (!p) return;
+  p.classList.toggle('open');
+  if (p.classList.contains('open')) renderExplainList();
+});
 
 // ── Hindsight 连接设置（地址 + API Key；key 用 DPAPI 加密存本机，重启自动恢复）──
 async function loadConn() {

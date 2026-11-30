@@ -75,7 +75,8 @@
       "node scripts/check-readme-version.mjs --strict",
       "node scripts/check-changelog.mjs --strict",
       "node scripts/check-ingest.mjs",
-      "node scripts/check-mcp-tools.mjs"
+      "node scripts/check-mcp-tools.mjs",
+      "node scripts/check-panel-api.mjs"
     ]
   }
 }
