@@ -15,9 +15,10 @@
  *   B. 版本节严格递减、无重复、都不为空节
  *   C. 每个版本节都有对应 tag（vX.Y.Z），每个 tag 都有节
  *   D. 引用的提交必须落在本节区间（抓「记到隔壁版本」/哈希写错）
- *   E. 自动生成节（1.3.14 起）：区间内非 chore(release) 提交必须全被引用
- *   F. 回溯整理节（1.3.13 及更早）：区间内每个 feat/fix 类提交（按 subject 去重）
- *      至少被引用一次 —— 手写节不必列 docs/chore，但不能整块漏掉某个功能
+ *   E. 自动生成节（1.3.14 起）：区间内除发版提交外必须全被引用
+ *   F. 回溯整理节（1.3.13 及更早）：区间内每个 feat/fix 类提交（按 subject 去重，
+ *      同样跳过发版提交）至少被引用一次 —— 手写节不必列 docs/chore，但不能整块漏掉某个功能
+ *      E 与 F 共用 RELEASE_RE 这一个排除口径，避免两边判断不一致
  *   G. 同一条 bullet 文本不得出现在两个节里（抓「一行抄进两节」）
  *   H. 节日期与 tag 提交日期相差 > 1 天时告警（不阻断）
  *
@@ -35,6 +36,9 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 
 // 1.3.13 及更早是手写的「回溯整理」节，不带逐条链接；自 1.3.14 起由 release-it 生成
 const RETROSPECTIVE_MAX = '1.3.13'
+// 发版提交（`chore(release): x` / `chore(release)!: x`）不是功能，所有「要求被引用」的规则都跳过它。
+// E 与 F 共用这一个排除口径，避免两边判断不一致。
+const RELEASE_RE = /^chore\(release\)!?:/
 // 手写节也要覆盖的功能类提交（docs / chore / test / ci 不强制）
 const FEATURE_RE = /^(feat|fix|perf|revert|refactor)(\(|!|:)/
 
@@ -136,6 +140,8 @@ for (const sec of sections) {
   }
   const listed = new Set(sec.hashes)
   const rangeHashes = new Set(commits.map((c) => c.h))
+  // 发版提交不参与覆盖要求（E / F 共用这一个口径）
+  const relevant = commits.filter((c) => !RELEASE_RE.test(c.subject))
 
   // D. 引用必须在本区间
   const outside = [...listed].filter((h) => !rangeHashes.has(h))
@@ -150,7 +156,7 @@ for (const sec of sections) {
     // 例如「namespace multi-bank support (server.json) / (mcp-server.mjs)」是同一件事。
     const groupKey = (subject) => subject.replace(/\s*\([^)]*\)\s*$/, '').trim()
     const groups = new Map()
-    for (const c of commits) {
+    for (const c of relevant) {
       if (!FEATURE_RE.test(c.subject)) continue
       const k = groupKey(c.subject)
       if (!groups.has(k)) groups.set(k, [])
@@ -163,9 +169,8 @@ for (const sec of sections) {
         uncovered.map(([, cs]) => `      ${cs[0].h}  ${cs[0].subject}`).join('\n'))
     }
   } else {
-    // E. 自动生成节：区间内除 release 提交外都要被列出
-    const expected = commits.filter((c) => !/^chore\(release\):/.test(c.subject))
-    const missing = expected.filter((c) => !listed.has(c.h))
+    // E. 自动生成节：区间内除发版提交外都要被列出
+    const missing = relevant.filter((c) => !listed.has(c.h))
     if (missing.length) {
       bad(`${sec.version} 漏记 ${missing.length} 条（${prev}..${tag}）：\n` +
         missing.map((c) => `      ${c.h}  ${c.subject}`).join('\n'))

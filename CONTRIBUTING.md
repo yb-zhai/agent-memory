@@ -393,6 +393,10 @@ F 能查的前提是**回溯节也带提交链接**：2026-11-30 已给 1.3.8~1.
 （历史上一件事会按文件拆成多笔提交，例如 namespace 的 server.json / mcp-server.mjs 两笔，
 所以按 subject 去重后只要求引用其中一笔）。手写节不强制列 docs / chore / test / ci。
 
+E 与 F 共用同一个排除口径 `RELEASE_RE = /^chore\(release\)!?:/`：发版提交不算功能，
+`chore(release): x` 和 `chore(release)!: x` 都跳过，两处规则不会各判一套。
+（不带 scope 的 `chore: release x` 不在此列，它按普通 chore 提交要求被列出。）
+
 这套规则用**注入故障**验证过（5 个用例：删条目、抄条目、改版本号、错版本引用、清空节，
 每个都确认能报出来，再还原）；不做这一步，「跑通」说明不了检查有效。
 
