@@ -1,0 +1,78 @@
+name: Release Edit
+
+# 精简某个已发布 Release 的正文：从 CHANGELOG 提取该版本节，去掉「### CI」段与
+# 历史维护说明的块引用（> 从 1.3.14 起…），再用仓库 GITHUB_TOKEN 执行
+# `gh release edit --notes-file`。本机没有可用 API token，只能走 Actions。
+#
+# 用法：改本文件（push 触发一次）或在 Actions 页面手动 dispatch，默认最新 tag。
+
+on:
+  push:
+    paths:
+      - '.github/workflows/release-edit.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要编辑的 tag（留空=最新 tag）'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  trim-and-edit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 提取并精简 CHANGELOG 节
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-$(git describe --tags --abbrev=0)}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          VERSION="${TAG#v}"
+          cat > trim.mjs <<'EOF'
+          import fs from 'node:fs'
+          const version = process.argv[2]
+          const lines = fs.readFileSync('CHANGELOG.md', 'utf8').split('\n')
+          const start = lines.findIndex((l) => l.startsWith(`## [${version}]`))
+          if (start < 0) { console.error(`CHANGELOG 里找不到 ${version}`); process.exit(1) }
+          let end = lines.length
+          for (let i = start + 1; i < lines.length; i++) {
+            if (lines[i].startsWith('## [')) { end = i; break }
+          }
+          const out = []
+          let skipCi = false
+          let skipQuote = false
+          for (let i = start; i < end; i++) {
+            const l = lines[i]
+            if (/^### CI\b/.test(l)) { skipCi = true; continue }
+            if (skipCi && /^### /.test(l)) skipCi = false
+            if (skipCi) continue
+            if (l.startsWith('> 从 1.3.14')) { skipQuote = true; continue }
+            if (skipQuote) {
+              if (l.startsWith('> ')) continue
+              skipQuote = false
+            }
+            out.push(l)
+          }
+          while (out.length && out[out.length - 1].trim() === '') out.pop()
+          fs.writeFileSync('notes.md', out.join('\n') + '\n')
+          console.log(`trimmed: ${out.length} 行`)
+          EOF
+          node trim.mjs "$VERSION"
+          echo '--- notes ---'
+          cat notes.md
+
+      - name: gh release edit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release edit "$TAG" --notes-file notes.md
+          echo "edited $TAG"
