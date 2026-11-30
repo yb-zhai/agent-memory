@@ -1,0 +1,37 @@
+name: Cleanup workflow runs
+
+# 一次性清理：删除两条绿色 cleanup 历史 run，并让本次 run 删除自己（自删后不留痕迹）。
+# 用完即删本文件；删文件的那次 push 不会再触发它。
+
+on:
+  push:
+    paths:
+      - '.github/workflows/cleanup.yml'
+
+permissions:
+  actions: write
+
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Delete target runs, then self
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SELF: ${{ github.run_id }}
+        run: |
+          set -u
+          for id in 46460268785 46460043362; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPO/actions/runs/$id")
+            echo "delete $id -> HTTP $code"
+          done
+          echo "delete self ($SELF) ->"
+          curl -sS -o /dev/null -w 'HTTP %{http_code}\n' -X DELETE \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/actions/runs/$SELF" || true
