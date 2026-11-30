@@ -400,6 +400,17 @@ Hindsight 的 worker 是**架构师**（LLM 抽取、实体冲突裁决）。前
 
 实测：23,770 条真实库里识别出的 claim 为 **0 条误判**；专项回归 32 项（含 200 条中性语料零误伤）。
 
+**升级前写入的老记忆没有 claim**（claim 是写入时抽的），所以历史矛盾不会自动裁决。补一遍：
+
+```bash
+npm run backfill:claims -- --dry-run        # 只报告：会补多少 claim、发现多少冲突（默认就是 dry-run）
+npm run backfill:claims -- --apply          # 真写回（补 claim + 标 superseded + 一次压缩）
+npm run backfill:claims -- /path/to/memory --dry-run   # 指定目录
+```
+
+规则与运行时完全一致（复用同一个 `conflict.cjs`），只补元数据不删节点，幂等可重复跑。
+**建议停掉面板服务再 `--apply`**（写回会触发压缩重写 JSONL）。
+
 ## 性能与容量（实测数据）
 
 · Recall (p50): ~13ms (23.8k nodes / 41.4k edges, auto-compacted)  
