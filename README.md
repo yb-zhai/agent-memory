@@ -696,6 +696,7 @@ node scripts/ingest-doc.mjs 报告.pdf --dry-run      # 预览前 30 行 + 字�
 node scripts/ingest-doc.mjs 报告.pdf --out 报告.md  # 转成纯文本 / Markdown 落盘
 node scripts/ingest-doc.mjs 报告.pdf --remember     # 分块写进记忆库（默认 ~/.dsh/memory-nebula-data）
 node scripts/ingest-doc.mjs 报告.pdf --remember --namespace projA   # 写进独立子库
+node scripts/ingest-doc.mjs 扫描件.pdf --ocr --dry-run  # 扫描版 PDF：渲染每页 + Windows 自带 OCR
 ```
 
 | 转换器 | 安装 | 成本 | 输出质量 |
@@ -703,6 +704,7 @@ node scripts/ingest-doc.mjs 报告.pdf --remember --namespace projA   # 写进�
 | `markitdown` | `pip install 'markitdown[pdf,docx,pptx]'` | **装完约 260 MB**（实测：onnxruntime 52 + sympy 66 + numpy 31 …） | 最好：标题 / 列表 / 表格结构都保留 |
 | `pdftotext` | 装 Poppler 并加进 PATH | 取决于发行包 | 纯文本，版面简单 |
 | `python + pypdf` | `pip install --user pypdf` | **下载 418 KB / 装完 3.8 MB** | 纯文本；中文 PDF 实测可抽出正文与表格行 |
+| **扫描件 OCR** | `pip install --user pypdfium2 Pillow` | **装完约 23 MB**；OCR 引擎用 **Windows 自带**（零安装、离线，需系统已装中文语言包） | 中文可读，但有错字（见下） |
 
 > **只为了「喂进记忆库」的话，pypdf 就够了**：引擎是字面匹配（bigram / tf-idf），
 > 纯文本比 Markdown 更合适——markitdown 带进来的 `##`、`|` 这些记号反而是噪声，
@@ -712,8 +714,35 @@ node scripts/ingest-doc.mjs 报告.pdf --remember --namespace projA   # 写进�
 写入的内容带来源信息，方便以后按文档清理：`kind=note`、`tags=['doc','pdf']`、
 `meta.doc / chunk / total / via`（再用 `forget` 按 id 删）。
 
-> **扫描件（图片型 PDF）没有文本层**，脚本会返回空文本并提示「可能是扫描件，需要 OCR」——
-> 这类要先 OCR 再 `remember`。本插件不做 OCR（会破坏零依赖与纯本地边界）。
+### 扫描版 PDF（没有文本层）怎么处理
+
+加 `--ocr` 即可：脚本先按常规抽文本，**文本层不足 `--ocr-min-chars`（默认 40 字）时**，
+自动把每页渲染成 PNG，再交给 **Windows 自带 OCR**（`Windows.Media.Ocr`，离线、不上传）。
+
+```powershell
+pip install --user pypdfium2 Pillow        # 渲染页面（约 23 MB）；OCR 引擎是系统自带的
+node scripts/ingest-doc.mjs 合同扫描件.pdf --ocr --dry-run
+node scripts/ingest-doc.mjs 合同扫描件.pdf --ocr --remember
+# 可选：--ocr-scale 2（渲染倍率，默认 2，越高越清晰也越慢）
+#       --ocr-max-pages 20（只处理前 20 页）
+#       --ocr-min-chars 40（文本层少于这个字数才走 OCR）
+```
+
+实测（本机，Windows 自带 zh-Hans-CN 引擎）：
+
+```
+扫描版合同：甲方某某公司 / 乙方：记忆星云工作室 / 金额：人民币 128000 元整
+           / 期限：2026 年 12 月 1 日至 2027 年 5 月 31 日
+```
+
+**质量边界（务必知道）**：
+
+- 适合「**找回内容**」（检索、摘要、问答），不适合「**逐字引用**」——实测有错字：
+  中文标点偶有误判（`：` → `·`）、英文 `l/I`、数字 `5/S` 易混。
+- 汉字间空格已自动清理，中文标点前后与数字间的空格也做了归一。
+- 低分辨率 / 倾斜 / 复杂表格会掉字；要更高精度得换 **Azure Document Intelligence**（云、付费）
+  或本地 PaddleOCR（另装，体积大）。本插件不内置这些。
+- OCR 只在**显式加 `--ocr`** 时触发；普通文本层 PDF 不受影响。
 
 ---
 

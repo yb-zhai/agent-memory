@@ -10,12 +10,17 @@
  *   3. `python scripts/pdf-text.py`（依赖 pypdf：`pip install --user pypdf`，轮子 418 KB，
  *      装完约 3.8 MB —— 本机实测的「最小可用」方案）
  *
+ * **扫描件（没有文本层的 PDF）**：加 `--ocr`。此时会把 PDF 每页渲染成 PNG，
+ * 再交给 **Windows 自带 OCR**（Windows.Media.Ocr，零安装、离线；需系统已装中文语言包）识别。
+ * 代价：`pip install --user pypdfium2 Pillow`（渲染页面），约 23 MB。
+ *
  * 用法：
  *   node scripts/ingest-doc.mjs 某报告.pdf --list-tools          # 先看本机有哪些转换器
  *   node scripts/ingest-doc.mjs 某报告.pdf --dry-run             # 预览前 30 行 + 字数，不写任何东西
  *   node scripts/ingest-doc.mjs 某报告.pdf --out 某报告.md       # 转成文本落盘
  *   node scripts/ingest-doc.mjs 某报告.pdf --remember            # 分块写进记忆库
  *   node scripts/ingest-doc.mjs 某报告.pdf --remember --namespace projectA
+ *   node scripts/ingest-doc.mjs 扫描件.pdf --ocr --dry-run        # 扫描版 PDF 走 OCR
  *
  * 退出码：0 成功；2 找不到可用转换器（会打印安装命令）；1 其它错误。
  */
@@ -59,6 +64,10 @@ const namespace = opt('--namespace')
 const chunkSize = Math.max(200, Number.parseInt(opt('--chunk', '1200'), 10) || 1200)
 const maxChars = Math.max(1000, Number.parseInt(opt('--max-chars', '200000'), 10) || 200000)
 const explicitPython = opt('--python') || process.env.NEBULA_PYTHON || null
+const useOcr = flags.has('--ocr')
+const ocrMinChars = Math.max(0, Number.parseInt(opt('--ocr-min-chars', '40'), 10) || 40)
+const ocrScale = Math.min(4, Math.max(1, Number.parseFloat(opt('--ocr-scale', '2')) || 2))
+const ocrMaxPages = Math.max(0, Number.parseInt(opt('--ocr-max-pages', '0'), 10) || 0)
 
 // ── 工具探测 ────────────────────────────────────────────────────────────
 function which(cmd) {
@@ -86,11 +95,19 @@ const pyHasPypdf = (() => {
 })()
 const hasMarkitdown = !!which('markitdown')
 const hasPdftotext = !!which('pdftotext')
+const hasPowershell = process.platform === 'win32' && !!which('powershell')
+const pyHasPdfium = (() => {
+  if (!py) return false
+  const r = spawnSync(py, ['-c', 'import pypdfium2, PIL'], { encoding: 'utf8' })
+  return r.status === 0
+})()
+const hasOcr = process.platform === 'win32' && hasPowershell && pyHasPdfium
 
 const tools = [
   ['markitdown', hasMarkitdown, "pip install 'markitdown[pdf,docx,pptx]'（实测装完约 260 MB，输出带标题/表格结构）"],
   ['pdftotext (poppler)', hasPdftotext, '装 poppler 后把 bin 加进 PATH（纯文本，最轻）'],
   [`python + pypdf${py ? '' : '（未找到 python）'}`, pyHasPypdf, 'pip install --user pypdf（轮子 418 KB，装完约 3.8 MB）'],
+  ['扫描件 OCR（Windows 自带 + pypdfium2）', hasOcr, 'pip install --user pypdfium2 Pillow（约 23 MB）；Windows 10/11 自带 OCR，需系统已装中文语言包'],
 ]
 
 if (listTools) {
@@ -103,7 +120,7 @@ if (listTools) {
 }
 
 if (!files.length) {
-  console.error('用法: node scripts/ingest-doc.mjs <file...> [--dry-run] [--out f] [--remember] [--namespace ns] [--list-tools]')
+  console.error('用法: node scripts/ingest-doc.mjs <file...> [--dry-run] [--out f] [--remember] [--namespace ns] [--ocr] [--list-tools]')
   process.exit(1)
 }
 
@@ -133,6 +150,70 @@ function convertWithPdftotext(file) {
   return r.stdout || ''
 }
 
+// ── 扫描件 OCR（Windows.Media.Ocr；先渲染页面再识别）─────────────────────
+function ocrImage(imgPath) {
+  const r = spawnSync(
+    'powershell',
+    ['-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', path.join(HERE, 'ocr-win.ps1'), '-Path', imgPath],
+    { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }
+  )
+  if (r.status !== 0) throw new Error(`OCR 进程失败: ${(r.stderr || '').trim().slice(0, 200)}`)
+  const line = (r.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop() || ''
+  let obj
+  try {
+    obj = JSON.parse(line)
+  } catch {
+    throw new Error(`OCR 输出不是 JSON: ${line.slice(0, 120)}`)
+  }
+  if (!obj.ok) {
+    if (obj.error === 'no ocr engine') {
+      throw new Error('系统没有可用的 OCR 引擎：请在 Windows「设置 → 时间和语言 → 语言」里安装中文语言包')
+    }
+    throw new Error(`OCR 失败: ${obj.error || 'unknown'}`)
+  }
+  return obj.lines || []
+}
+
+/** Windows OCR 会在汉字之间插空格；去掉它，并清理中文标点前后与数字之间的空格 */
+function cleanOcrText(text) {
+  return text
+    .replace(/(?<=[\u4e00-\u9fa5])[ \t]+(?=[\u4e00-\u9fa5])/g, '')
+    .replace(/(?<=\d)[ \t]+(?=\d)/g, '')
+    .replace(/[ \t]+([，。、；：！？）】》”’])/g, '$1')
+    .replace(/([（【《“‘])[ \t]+/g, '$1')
+    .replace(/[ \t]+\n/g, '\n')
+    .trim()
+}
+
+function ocrPdf(file) {
+  if (!py) throw new Error('OCR 需要 python 渲染页面：pip install --user pypdfium2 Pillow')
+  if (!pyHasPdfium) throw new Error('缺少 pypdfium2 / Pillow：pip install --user pypdfium2 Pillow')
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-ocr-'))
+  try {
+    const args = [path.join(HERE, 'pdf-render.py'), file, '--out-dir', outDir, '--scale', String(ocrScale)]
+    if (ocrMaxPages) args.push('--max-pages', String(ocrMaxPages))
+    const r = spawnSync(py, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+    if (r.status === 2) throw new Error((r.stderr || '').trim() || '缺少 pypdfium2 / Pillow')
+    if (r.status !== 0) throw new Error((r.stderr || '').trim().slice(0, 300) || 'PDF 渲染失败')
+    let payload
+    try {
+      payload = JSON.parse((r.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop() || '{}')
+    } catch {
+      throw new Error('PDF 渲染输出不是 JSON')
+    }
+    const pages = payload.pages || []
+    if (!pages.length) throw new Error('没有渲染出任何页面')
+    const parts = []
+    for (const p of pages) {
+      const lines = ocrImage(p.path)
+      if (lines.length) parts.push(lines.join('\n'))
+    }
+    return cleanOcrText(parts.join('\n\n'))
+  } finally {
+    fs.rmSync(outDir, { recursive: true, force: true })
+  }
+}
+
 function convert(file) {
   const ext = path.extname(file).toLowerCase()
   if (TEXT_EXT.has(ext)) return { text: fs.readFileSync(file, 'utf8'), via: '直接读取' }
@@ -142,24 +223,42 @@ function convert(file) {
   if (hasMarkitdown) attempts.push(['markitdown', convertWithMarkitdown])
   if (isPdf && hasPdftotext) attempts.push(['pdftotext', convertWithPdftotext])
   if (isPdf && pyHasPypdf) attempts.push(['python+pypdf', convertWithPypdf])
-  if (!attempts.length) {
+  if (!attempts.length && !(isPdf && useOcr)) {
     const hint = isPdf
-      ? '装一个即可：pip install --user pypdf（最小）／装 poppler 用 pdftotext／pip install \'markitdown[pdf]\''
+      ? '装一个即可：pip install --user pypdf（最小）／装 poppler 用 pdftotext／pip install \'markitdown[pdf]\'；扫描件加 --ocr'
       : `这个格式（${ext}）需要 markitdown：pip install 'markitdown[docx,pptx,xlsx,pdf]'`
     const err = new Error(`找不到可用转换器。${hint}`)
     err.code = 2
     throw err
   }
+
+  let text = ''
+  let via = ''
   let lastErr = null
   for (const [name, fn] of attempts) {
     try {
-      return { text: fn(file), via: name }
+      text = fn(file)
+      via = name
+      lastErr = null
+      break
     } catch (e) {
       lastErr = e
       console.error(`[warn] ${name} 转换失败，尝试下一个：${e.message}`)
     }
   }
-  throw lastErr || new Error('转换失败')
+  if (!via && !(isPdf && useOcr)) throw lastErr || new Error('转换失败')
+
+  // 扫描件兜底：文本层太薄（或压根没有）时走 OCR
+  const thin = text.replace(/\s/g, '').length < ocrMinChars
+  if (isPdf && useOcr && thin) {
+    console.error(`[info] 文本层只有 ${text.replace(/\s/g, '').length} 字，改用 OCR（Windows 自带）…`)
+    const ocrText = ocrPdf(file)
+    if (ocrText) return { text: ocrText, via: 'ocr(Windows)' }
+    if (text) return { text, via: `${via}(ocr-empty)` }
+    return { text: '', via: 'ocr(Windows)' }
+  }
+  if (!via) throw lastErr || new Error('转换失败')
+  return { text, via }
 }
 
 // ── 分块 ────────────────────────────────────────────────────────────────
