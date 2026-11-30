@@ -7,11 +7,11 @@
 [![license](https://img.shields.io/badge/license-MIT-green)](#许可)
 [![zero-dependency](https://img.shields.io/badge/dependencies-0-blue)](#)
 
-> **🚀 小白想直接用？看 [快速上手（保姆级教程）](docs/快速上手.md)** —— 不写代码，跟着做就能用上。
+> **🚀 小白想直接用？看 [快速上手（保姆级教程）](https://github.com/yb-zhai/agent-memory/blob/main/docs/%E5%BF%AB%E9%80%9F%E4%B8%8A%E6%89%8B.md)** —— 不写代码，跟着做就能用上。
 >
 > **🖥 你在用 DeepSeek Harness（DSH）？一条命令装：`dsh plugin --profile <你的profile> add github:yb-zhai/agent-memory`**（桌面端一般填 `desktop`，见 [安装到 DSH](#安装到-dsh)）。
 
-![Nebula Memory 记忆星云面板 — 实时动画](docs/demo.gif)
+![Nebula Memory 记忆星云面板 — 实时动画](https://raw.githubusercontent.com/yb-zhai/agent-memory/main/docs/demo.gif)
 
 *记忆星云面板实时动画（v2.0.0 实测）：星云粒子呼吸 · 召回卡片轮换点亮 · 四臂命中 · RRF 融合 · 数据链实时刷新*
 
@@ -45,7 +45,7 @@
 | **微秒级 / 高频时序数据**（Tick 行情、下单链路） | 词法 + 图扩散是给人读的文本检索，不是时序引擎 | ClickHouse / Redis / RingBuffer —— 这类场景连 PgSQL 都会被嫌慢 |
 | **图片 / 音频 / 视频的原生检索** | 引擎只索引文本，没有多模态模型 | ① 先用外部模型把多模态转成文字描述，再 `remember`；② 只存 `{path, description}` 占位，需要时把路径交给前端渲染；③ 交给 Hindsight 侧调多模态模型处理 |
 | **强一致事务 / 复杂 SQL 查询** | 没有 schema、没有事务、没有 JOIN | 用真正的数据库 |
-| **单库千万级 / 多进程并发写** | 冷启动近似线性（每 10 万节点约 10 秒），且只支持单写者 | 分库（多个 `dataDir` / namespace），或换服务端存储。容量拐点见 [规模上限实测报告](docs/规模上限实测报告.md) |
+| **单库千万级 / 多进程并发写** | 冷启动近似线性（每 10 万节点约 10 秒），且只支持单写者 | 分库（多个 `dataDir` / namespace），或换服务端存储。容量拐点见 [规模上限实测报告](https://github.com/yb-zhai/agent-memory/blob/main/docs/%E8%A7%84%E6%A8%A1%E4%B8%8A%E9%99%90%E5%AE%9E%E6%B5%8B%E6%8A%A5%E5%91%8A.md) |
 | **没有任何关键词也想召回（纯语义）** | 本地四臂的基础是词面匹配 + 图扩散 | 开 **hybrid**（叠加 Hindsight 的 LLM 抽取 + 向量检索），见下节 |
 
 > **「共享」有两层意思，这里一次性分清：**
@@ -165,7 +165,7 @@ npm run check:downstream:strict   # 有漂移就 exit 1（发版前务必跑）
 ```
 
 > 完整规则（触发条件、四步同步动作、版本号怎么升、禁止事项）见
-> [`docs/下游同步规则.md`](docs/下游同步规则.md)。
+> [`docs/下游同步规则.md`](https://github.com/yb-zhai/agent-memory/blob/main/docs/%E4%B8%8B%E6%B8%B8%E5%90%8C%E6%AD%A5%E8%A7%84%E5%88%99.md)。
 >
 > 这份规则是为了防止 2026-11-29 那次事故重演：上游加了薄索引，三份下游副本无人跟进；
 > 而就在同一天，`nebula-workbuddy-mcp` 发 1.0.3 时也漏改过 `mcp-server.mjs` 的 VERSION。
@@ -307,7 +307,7 @@ const context = await memory.recall('老板喝什么？')   // → 命中「冰�
 - 🏠 **本地优先**：记忆存在你自己的机器上，不联网、不上云、不泄露
 - 🧠 **四臂召回**：词法（TF-IDF）· 激活（FSRS 遗忘曲线）· 图扩散（2 跳）· 画像，本地就能做语义相关的记忆检索
 - 🎨 **可视化面板**：记忆星云 3D 星图、数据链、召回轨迹、SSE 实时刷新
-- ⚡ **快**：冷启动 **~2.4s → ~0.8s**（薄索引，见下）；**纯本地召回实测 p50 ≈ 13ms、p90 50ms**（2.4 万节点真实库 + 自动压缩，纯内存计算，详见[性能实测报告](docs/性能实测报告.md)）
+- ⚡ **快**：冷启动 **~2.4s → ~0.8s**（薄索引，见下）；**纯本地召回实测 p50 ≈ 13ms、p90 50ms**（2.4 万节点真实库 + 自动压缩，纯内存计算，详见[性能实测报告](https://github.com/yb-zhai/agent-memory/blob/main/docs/%E6%80%A7%E8%83%BD%E5%AE%9E%E6%B5%8B%E6%8A%A5%E5%91%8A.md)）
 - 🧩 **可叠加增强**：可选接 Hindsight HTTP API 做 LLM 语义检索（不装也完全能用）
 - 📌 **置顶永固**：`importance=1.0` 的关键事实（API 密钥、称呼偏好）永不受时间衰减
 - 🔒 **写入前脱敏**（2.2.0）：API Key / AWS·GitHub·Slack 凭据 / Bearer / PEM 私钥 / 账号密码 / 手机号 / 18 位身份证 / 邮箱，
@@ -431,7 +431,7 @@ npm run backfill:claims -- /path/to/memory --dry-run   # 指定目录
 · Cold Start: ~2.0s (auto-compacted bank)  
 · Zero external dependencies / 100% offline
 
-> 📊 以上为本机真实运行库快照的实测值，可一键复现：`node scripts/bench.mjs` · 完整报告见 [性能实测报告](docs/性能实测报告.md)
+> 📊 以上为本机真实运行库快照的实测值，可一键复现：`node scripts/bench.mjs` · 完整报告见 [性能实测报告](https://github.com/yb-zhai/agent-memory/blob/main/docs/%E6%80%A7%E8%83%BD%E5%AE%9E%E6%B5%8B%E6%8A%A5%E5%91%8A.md)
 
 **Recall Quality (100 Q&A Benchmark)** —— 召回准不准
 
@@ -445,7 +445,7 @@ npm run backfill:claims -- /path/to/memory --dry-run   # 指定目录
 · 上表题库：100 题 / 20 条事实库，按语义距离分 near(24) / mid(35) / far(41) 三档
 
 > 📊 可复现：`node scripts/bench-4groups.mjs`、`node scripts/cross-paraphrase-50.mjs`
-> 完整报告见 [召回效果实测报告](docs/召回效果实测报告.md)，**引用前请先读该报告 §7「对外引用须知」**——
+> 完整报告见 [召回效果实测报告](https://github.com/yb-zhai/agent-memory/blob/main/docs/%E5%8F%AC%E5%9B%9E%E6%95%88%E6%9E%9C%E5%AE%9E%E6%B5%8B%E6%8A%A5%E5%91%8A.md)，**引用前请先读该报告 §7「对外引用须知」**——
 > 其中标注了哪些数字可对外引用、哪些仅限内部同口径比较。
 
 **Capacity (Scale Limit)** —— 诚实说明能扛多大
@@ -458,7 +458,7 @@ npm run backfill:claims -- /path/to/memory --dry-run   # 指定目录
 | **> 50 万** | — | 双引擎必需，本地只做缓存层 |
 
 > 实测 10 万条 319ms / 50 万条 1.75s，冷启动与内存均线性可控（内存 7.4 KB/节点）。
-> 瓶颈在候选集打分，不在索引查找。详见 [规模上限实测报告](docs/规模上限实测报告.md)。
+> 瓶颈在候选集打分，不在索引查找。详见 [规模上限实测报告](https://github.com/yb-zhai/agent-memory/blob/main/docs/%E8%A7%84%E6%A8%A1%E4%B8%8A%E9%99%90%E5%AE%9E%E6%B5%8B%E6%8A%A5%E5%91%8A.md)。
 
 **这不是缺陷，是设计边界。** 本项目方案由两部分组成：**本地引擎（适合单机个人用户——记忆量在 10 万条以内、追求零依赖离线运行、不想为每次对话付费）** + **Hindsight 语义增强（适合需要跨表述语义联想、历史库超过 10 万条，或**让多人共享同一份语义记忆**的团队场景，可按需接入——共享的是 Hindsight 这一层，各人的本地 JSONL 仍各归各的）**：
 
@@ -473,14 +473,14 @@ npm run backfill:claims -- /path/to/memory --dry-run   # 指定目录
 
 ### 一页看懂（10 条图文说明）
 
-[![Nebula Memory 10 条图文说明](docs/10条图文说明.png)](docs/10条图文说明.html)
+[![Nebula Memory 10 条图文说明](https://raw.githubusercontent.com/yb-zhai/agent-memory/main/docs/10%E6%9D%A1%E5%9B%BE%E6%96%87%E8%AF%B4%E6%98%8E.png)](https://github.com/yb-zhai/agent-memory/blob/main/docs/10%E6%9D%A1%E5%9B%BE%E6%96%87%E8%AF%B4%E6%98%8E.html)
 
 *定位 / 四臂 / 薄索引 / PII 脱敏 / 长文分块 / 双引擎 / 降级 / 数据链 / 规模 / 边界，一页说完。*
-点图看 [自包含 HTML](docs/10条图文说明.html)（`docs/10条图文说明.html`，可直接浏览器打开）。
+点图看 [自包含 HTML](https://github.com/yb-zhai/agent-memory/blob/main/docs/10%E6%9D%A1%E5%9B%BE%E6%96%87%E8%AF%B4%E6%98%8E.html)（`docs/10条图文说明.html`，可直接浏览器打开）。
 
 ### 记忆星云面板
 
-![记忆星云面板](docs/screenshot.jpg)
+![记忆星云面板](https://raw.githubusercontent.com/yb-zhai/agent-memory/main/docs/screenshot.jpg)
 
 面板实时显示：节点/边、四臂命中、RRF 融合、召回轨迹、数据链。
 
@@ -534,11 +534,11 @@ node server.js
 
 包地址：[nebula-memory-mcp on npm](https://www.npmjs.com/package/nebula-memory-mcp) · 零依赖。
 
-写一个 MCP Server，就同时接入了 **Claude、Cursor、ChatGPT、Grok、Gemini、Windsurf、Cline** 等所有支持 MCP 的主流 AI 客户端——**DSH 也能作为 MCP 客户端挂载它**——它们都能直接读写你的记忆。**MCP 入口当前只接本地四臂**（零依赖、零花费）；需要语义增强请用 DSH 插件面板，见[下文](#双引擎架构本地四臂-与-hindsight)。详见 [docs/MCP.md](docs/MCP.md) 或 [小白版快速上手](docs/快速上手.md)。
+写一个 MCP Server，就同时接入了 **Claude、Cursor、ChatGPT、Grok、Gemini、Windsurf、Cline** 等所有支持 MCP 的主流 AI 客户端——**DSH 也能作为 MCP 客户端挂载它**——它们都能直接读写你的记忆。**MCP 入口当前只接本地四臂**（零依赖、零花费）；需要语义增强请用 DSH 插件面板，见[下文](#双引擎架构本地四臂-与-hindsight)。详见 [docs/MCP.md](https://github.com/yb-zhai/agent-memory/blob/main/docs/MCP.md) 或 [小白版快速上手](https://github.com/yb-zhai/agent-memory/blob/main/docs/%E5%BF%AB%E9%80%9F%E4%B8%8A%E6%89%8B.md)。
 
 > 想用源码方式（而非 npm 包）：`command` 填 `node`，`args` 填 `["路径/mcp-server.mjs"]` 即可。
 
-**装完怎么用？** MCP 是后台工具，AI 不会自动用——直接说「**记住：xxx**」存记忆，说「**我之前说过 xxx 吗？**」取记忆。如果 AI 说没这工具，提醒它一句「你有 nebula-memory 的 MCP 工具，用 remember/recall」即可。详见 [快速上手第 6 步](docs/快速上手.md)。
+**装完怎么用？** MCP 是后台工具，AI 不会自动用——直接说「**记住：xxx**」存记忆，说「**我之前说过 xxx 吗？**」取记忆。如果 AI 说没这工具，提醒它一句「你有 nebula-memory 的 MCP 工具，用 remember/recall」即可。详见 [快速上手第 6 步](https://github.com/yb-zhai/agent-memory/blob/main/docs/%E5%BF%AB%E9%80%9F%E4%B8%8A%E6%89%8B.md)。
 
 ### 多个 Agent 共用一份记忆（单机多客户端）
 
@@ -715,17 +715,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 
 ### 架构总览 —— 一个面板服务，两套记忆引擎，三类数据层
 
-![架构总览：一个面板服务，两套记忆引擎，三类数据层](docs/architecture-overview.png)
+![架构总览：一个面板服务，两套记忆引擎，三类数据层](https://raw.githubusercontent.com/yb-zhai/agent-memory/main/docs/architecture-overview.png)
 
 > 🕐 **此图是 2026-11-21 的历史版**（基线 v1.2.15，早于薄索引与 PII 脱敏）。
-> 当前实现见 [《10 条图文说明》](docs/10条图文说明.html)（v2.2.0）。
+> 当前实现见 [《10 条图文说明》](https://github.com/yb-zhai/agent-memory/blob/main/docs/10%E6%9D%A1%E5%9B%BE%E6%96%87%E8%AF%B4%E6%98%8E.html)（v2.2.0）。
 
 ### 数据链全景 —— 两条写入链 + 两套召回，汇成同一份拼上下文
 
-![数据链全景：两条写入链 + 两套召回](docs/data-link.png)
+![数据链全景：两条写入链 + 两套召回](https://raw.githubusercontent.com/yb-zhai/agent-memory/main/docs/data-link.png)
 
-> 两图为可交互 SVG 源文件渲染，源码见 [docs/architecture-source.html](docs/architecture-source.html)。
-> 数字出处与**当时的代码**（v1.2.15）逐项核对过；若要对照当前实现，请看 [《10 条图文说明》](docs/10条图文说明.html)。
+> 两图为可交互 SVG 源文件渲染，源码见 [docs/architecture-source.html](https://github.com/yb-zhai/agent-memory/blob/main/docs/architecture-source.html)。
+> 数字出处与**当时的代码**（v1.2.15）逐项核对过；若要对照当前实现，请看 [《10 条图文说明》](https://github.com/yb-zhai/agent-memory/blob/main/docs/10%E6%9D%A1%E5%9B%BE%E6%96%87%E8%AF%B4%E6%98%8E.html)。
 
 ---
 
@@ -897,7 +897,7 @@ hindsight-api --host 127.0.0.1 --port 8888
 
 很多人关心引擎 B 会不会很贵。我们按真实负载把账算清楚、公开出来：
 
-![Hindsight 满载一小时各家成本对比 + 普通用户实际用量](docs/hindsight-cost.png)
+![Hindsight 满载一小时各家成本对比 + 普通用户实际用量](https://raw.githubusercontent.com/yb-zhai/agent-memory/main/docs/hindsight-cost.png)
 
 几个关键数字：
 
@@ -1279,9 +1279,9 @@ dsh plugin --profile <你的profile> add github:yb-zhai/agent-memory#v2.0.2
 
 ### 包里具体有哪些文件
 
-[![66 秒安装教程视频 · 点击播放](docs/tutorial-thumb.png)](docs/tutorial-install.mp4)
+[![66 秒安装教程视频 · 点击播放](https://raw.githubusercontent.com/yb-zhai/agent-memory/main/docs/tutorial-thumb.png)](https://github.com/yb-zhai/agent-memory/blob/main/docs/tutorial-install.mp4)
 
-*📹 从装进 DSH 到接入 Hindsight、验证连通性，一路 demo 下来（竖屏 1080×1920）。点缩略图或[直接打开视频](docs/tutorial-install.mp4)。*
+*📹 从装进 DSH 到接入 Hindsight、验证连通性，一路 demo 下来（竖屏 1080×1920）。点缩略图或[直接打开视频](https://github.com/yb-zhai/agent-memory/blob/main/docs/tutorial-install.mp4)。*
 
 | 组成 | 对应文件 | 内容 |
 |---|---|---|
@@ -1500,7 +1500,7 @@ Hindsight 兼容性检查 · http://127.0.0.1:8888
 
 全部随本仓库提供，零第三方运行时依赖。
 
-想深入了解设计取舍与优化数据（RRF 融合、并发召回、冷启动 5.9s→2.9s、成本实测），见 **[优化报告](docs/优化报告-2026-11-21.md)**。
+想深入了解设计取舍与优化数据（RRF 融合、并发召回、冷启动 5.9s→2.9s、成本实测），见 **[优化报告](https://github.com/yb-zhai/agent-memory/blob/main/docs/%E4%BC%98%E5%8C%96%E6%8A%A5%E5%91%8A-2026-11-21.md)**。
 
 ### 参与贡献
 
@@ -1618,7 +1618,7 @@ Nebula Memory 把 JSONL 只当**持久化介质**，在上面跑了一个**零�
 - **四臂召回**：词法（LEX）+ FSRS 时间衰减（ACT）+ 图扩散（GRAPH，4 万余条边、2 跳）+ 画像（PROFILE）；
 - **RRF 融合**：本地规则分与外部语义分统一排序，避免大模型分数淹没本地精准命中；
 - **冷启动重建**：2.9s 内加载数万节点与边，在内存重建倒排索引和邻接图；
-- **毫秒级召回**：2.4 万节点真实库实测 p50 ≈ 25~28ms（[性能实测报告](docs/性能实测报告.md)）。
+- **毫秒级召回**：2.4 万节点真实库实测 p50 ≈ 25~28ms（[性能实测报告](https://github.com/yb-zhai/agent-memory/blob/main/docs/%E6%80%A7%E8%83%BD%E5%AE%9E%E6%B5%8B%E6%8A%A5%E5%91%8A.md)）。
 
 打个比方：早期 JSON 本地化是「把书堆进仓库」，Nebula Memory 是「在仓库里建了一个自带编目、检索、遗忘机制的数字图书馆」。
 
