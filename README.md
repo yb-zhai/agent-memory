@@ -300,6 +300,7 @@ const context = await memory.recall('老板喝什么？')   // → 命中「冰�
 - 🔒 **写入前脱敏**（2.2.0）：API Key / AWS·GitHub·Slack 凭据 / Bearer / PEM 私钥 / 账号密码 / 手机号 / 18 位身份证 / 邮箱，
   在**算词频之前**替换为 `[REDACTED:type]`，占位符仍可被上下文召回；命中类型记进 `meta.redacted`（可关：`redact:'off'`）
 - 📄 **长文不截断**：超过单条上限（2000 字）的正文按**段落 → 句子 → 字符**的语义边界自动切块，块间连边、带 `docId` 可整篇聚合（旧实现会静默丢弃超出部分）
+- 🧹 **睡眠整理**（2.4.0）：低峰期纯规则保洁 —— 裁断边、归档寒暄垃圾、物理压实，**0 token**；Hindsight 同步过的、高分、summary、profile 一律豁免
 
 ### 薄索引：冷启动不再全量解析 JSONL
 
@@ -346,6 +347,36 @@ const context = await memory.recall('老板喝什么？')   // → 命中「冰�
 > 那次测试的结论是存储层**暂不切换、保持纯 JSONL**，本地留档不发（脚本在独立目录维护）。
 
 ---
+
+### 睡眠整理（Sleep Cycle）：低峰期自己做保洁
+
+人脑睡觉时清垃圾，本地库也可以 —— 但**只用规则，不调模型**（0 token）：
+
+| 步骤 | 做什么 | 阈值（可配） |
+|---|---|---|
+| ① 断边 | 删掉「权重极低 + 从未被触发 + 长期没动」的边 | `sleepEdgeMinWeight` 0.05 / `sleepEdgeIdleDays` 90 |
+| ② 归档 | 把「短寒暄（嗯/好的/谢谢…）+ 30 天没被访问 + importance 极低」的节点标 `archived` | `sleepJunkDays` 30 / `sleepJunkMaxImportance` 0.05 |
+| ③ 压实 | 有改动就重写 JSONL（合并追加行、缩小文件） | — |
+
+**护栏**：以下节点**一律不动** —— `importance >= 0.9`、`layer === 'summary'`、`kind === 'profile'`、
+以及 `meta` 里带 `hindsightSynced` / `experience` / `observation` 的（即 Hindsight 提炼过的）。
+**归档不等于删除**：节点还在，`includeArchived` 能查到，随时可恢复。
+
+**什么时候跑**
+
+- 默认在 `close()` 时自动判断：距上次 > `sleepIntervalHours`（24h）**且** 节点数 > `sleepMinNodes`（5000）才跑；
+  小库不触发，也可用 `sleepOnClose: false` 关掉。
+- 手动跑（先干跑看一眼）：
+
+```bash
+npm run sleep -- --dry-run          # 只统计，不落盘
+npm run sleep                       # 真跑（目录默认 NEBULA_DATA_DIR / ~/.agent-memory）
+npm run sleep -- /path/to/memory    # 指定目录
+```
+
+**和 Hindsight 的分工**：本地 Sleep Cycle 是**保洁员**（纯规则、0 token、秒级）；
+Hindsight 的 worker 是**架构师**（LLM 抽取、实体冲突裁决）。前者永远不碰后者提炼过的内容，
+所以 Hindsight 宕机时本地照样能瘦身防爆，两者互不干扰。
 
 ## 性能与容量（实测数据）
 

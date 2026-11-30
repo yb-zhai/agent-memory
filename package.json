@@ -52,6 +52,7 @@
   ],
   "scripts": {
     "start": "node server.js",
+    "sleep": "node scripts/sleep.mjs",
     "release": "release-it",
     "release:dry": "release-it --dry-run",
     "release:patch": "release-it patch",
