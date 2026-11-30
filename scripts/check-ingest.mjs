@@ -1,12 +1,18 @@
 #!/usr/bin/env node
 /**
- * check-ingest.mjs — scripts/ingest-doc.mjs 的零依赖回归。
+ * check-ingest.mjs — scripts/ingest-doc.mjs 的回归。
  *
- * 只走「文本文件」路径（.md），所以**不需要 pypdf / markitdown / poppler**，
- * 在 CI 或没装任何转换器的机器上也能跑，用来钉住 CLI 参数解析、分块、落盘、写库与错误码。
+ * 两段：
+ *   ① 必测（零依赖）：只走 `.md` 文本路径，不需要 pypdf / markitdown / poppler ——
+ *      钉住 CLI 参数解析、分块、落盘、写库与错误码。
+ *   ② 可选（有就测，没有就优雅跳过）：扫描版 PDF → OCR。
+ *      需要 Windows + powershell + python(pypdfium2, Pillow) + 中文 OCR 语言包；
+ *      任一缺失只打印「跳过（原因）」，**不计失败**，退出码仍为 0。
+ *
+ * 可用 NEBULA_PYTHON 指定 python（例如指向装了 pypdfium2 的 venv）。
  *
  * 用法：node scripts/check-ingest.mjs
- * 退出码：0 全过 / 1 有失败
+ * 退出码：0 全过（含跳过）/ 1 必测项失败
  */
 import fs from 'node:fs'
 import os from 'node:os'
@@ -18,12 +24,18 @@ import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SCRIPT = path.join(ROOT, 'scripts', 'ingest-doc.mjs')
+const OCR_PS1 = path.join(ROOT, 'scripts', 'ocr-win.ps1')
 
 let pass = 0
 let fail = 0
+let skipped = 0
 const ok = (cond, label, detail = '') => {
   if (cond) { pass += 1; console.log(`  ✅ ${label}${detail ? '  → ' + detail : ''}`) }
   else { fail += 1; console.log(`  ❌ ${label}${detail ? '  → ' + detail : ''}`) }
+}
+const skip = (reason) => {
+  skipped += 1
+  console.log(`  ⏭️  跳过 OCR 测试：${reason}`)
 }
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ingest-check-'))
@@ -41,9 +53,79 @@ const longText = [
 ].join('\n')
 fs.writeFileSync(src, longText, 'utf8')
 
-const run = (args) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd: ROOT, encoding: 'utf8' })
+const run = (args, env = {}) => spawnSync(process.execPath, [SCRIPT, ...args], {
+  cwd: ROOT,
+  encoding: 'utf8',
+  env: { ...process.env, ...env },
+})
 
-console.log('[ingest] 零依赖回归（只测文本路径）\n')
+function which(cmd) {
+  const probe = spawnSync(process.platform === 'win32' ? 'where' : 'which', [cmd], { encoding: 'utf8' })
+  if (probe.status !== 0) return null
+  return (probe.stdout || '').split(/\r?\n/).find(Boolean) || cmd
+}
+
+function findPython() {
+  const cands = [process.env.NEBULA_PYTHON, 'python', 'python3'].filter(Boolean)
+  for (const c of cands) {
+    if (path.isAbsolute(c) && fs.existsSync(c)) return c
+    const p = which(c)
+    if (p) return p
+  }
+  return null
+}
+
+/** 探测 OCR 是否可用；不可用时返回原因（用于优雅跳过） */
+function detectOcr() {
+  if (process.platform !== 'win32') return { ok: false, reason: '非 Windows 平台（OCR 用 Windows.Media.Ocr）' }
+  const py = findPython()
+  if (!py) return { ok: false, reason: '没找到 python（OCR 需要它渲染 PDF 页面）' }
+  if (spawnSync(py, ['-c', 'import pypdfium2, PIL'], { encoding: 'utf8' }).status !== 0) {
+    return { ok: false, reason: '未安装 pypdfium2 / Pillow（pip install --user pypdfium2 Pillow）', py }
+  }
+  if (!which('powershell')) return { ok: false, reason: '没找到 powershell', py }
+  if (!fs.existsSync(OCR_PS1)) return { ok: false, reason: '缺少 scripts/ocr-win.ps1', py }
+
+  const probe = path.join(tmp, 'probe.png')
+  const gen = spawnSync(py, ['-c', `from PIL import Image; Image.new('RGB',(64,32),'white').save(r'${probe}')`], { encoding: 'utf8' })
+  if (gen.status !== 0) return { ok: false, reason: '生成探测图失败（Pillow 不可用？）', py }
+  const r = spawnSync('powershell', ['-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', OCR_PS1, '-Path', probe], { encoding: 'utf8' })
+  if (r.status !== 0) return { ok: false, reason: `OCR 探测进程失败：${(r.stderr || '').trim().slice(0, 120)}`, py }
+  let obj = null
+  try { obj = JSON.parse((r.stdout || '').trim().split(/\r?\n/).filter(Boolean).pop() || '{}') } catch { obj = null }
+  if (!obj || !obj.ok) return { ok: false, reason: `系统没有可用的 OCR 引擎（${obj && obj.error || 'unknown'}）`, py }
+  const lang = String(obj.lang || '')
+  if (!/^zh/i.test(lang)) return { ok: false, reason: `OCR 引擎没有中文语言包（当前 lang=${lang || '未知'}）`, py }
+  return { ok: true, py, lang }
+}
+
+/** 造一份「中文扫描件」PDF（纯图片、无文本层） */
+function makeChineseScan(py, outPdf) {
+  const pyFile = path.join(tmp, 'make_scan.py')
+  const script = `# -*- coding: utf-8 -*-
+import os, sys
+from PIL import Image, ImageDraw, ImageFont
+fonts = [r'C:\\Windows\\Fonts\\msyh.ttc', r'C:\\Windows\\Fonts\\simhei.ttf', r'C:\\Windows\\Fonts\\simsun.ttc']
+fp = next((f for f in fonts if os.path.exists(f)), None)
+if not fp:
+    print('no-font')
+    sys.exit(3)
+f = ImageFont.truetype(fp, 44)
+img = Image.new('RGB', (1100, 480), 'white')
+d = ImageDraw.Draw(img)
+for i, line in enumerate(['扫描版合同：甲方某某公司', '乙方：记忆星云工作室', '金额：人民币 128000 元整']):
+    d.text((60, 70 + i * 110), line, font=f, fill='black')
+img.save(r'${outPdf}', 'PDF')
+print('ok')
+`
+  fs.writeFileSync(pyFile, script, 'utf8')
+  const r = spawnSync(py, [pyFile], { encoding: 'utf8' })
+  if (r.status === 3) return { ok: false, reason: '系统没有中文字体（msyh/simhei/simsun）' }
+  if (r.status !== 0) return { ok: false, reason: `生成扫描件失败：${(r.stderr || '').trim().slice(0, 120)}` }
+  return { ok: true }
+}
+
+console.log('[ingest] 回归：① 必测（零依赖，文本路径）')
 
 // 1) --list-tools
 {
@@ -95,7 +177,29 @@ console.log('[ingest] 零依赖回归（只测文本路径）\n')
   ok(r.status === 1, '文件不存在时退出码 1', String(r.status))
 }
 
+// ── ② 可选：扫描版 PDF → OCR（没有依赖就跳过）────────────────────────────
+console.log('\n[ingest] ② 可选（扫描件 OCR，缺依赖自动跳过）')
+{
+  const det = detectOcr()
+  if (!det.ok) {
+    skip(det.reason)
+  } else {
+    console.log(`  · OCR 引擎：Windows.Media.Ocr（${det.lang}）  python: ${det.py}`)
+    const scanPdf = path.join(tmp, 'scan-cn.pdf')
+    const made = makeChineseScan(det.py, scanPdf)
+    if (!made.ok) {
+      skip(made.reason)
+    } else {
+      const r = run([scanPdf, '--python', det.py, '--ocr', '--dry-run'], { NEBULA_PYTHON: det.py })
+      ok(r.status === 0, '扫描件 --ocr 退出码 0', (r.stderr || '').slice(0, 160))
+      ok(/ocr\(Windows\)/.test(r.stdout), '输出标注 ocr(Windows)（确实走了 OCR）')
+      const matched = ['合同', '记忆', '金额', '扫描'].filter((w) => r.stdout.includes(w)).length
+      ok(matched >= 2, 'OCR 识别出中文关键词', `命中 ${matched}/4 个（合同/记忆/金额/扫描）`)
+    }
+  }
+}
+
 fs.rmSync(tmp, { recursive: true, force: true })
 
-console.log(`\n[ingest] 通过 ${pass} 项，失败 ${fail} 项`)
+console.log(`\n[ingest] 通过 ${pass} 项，失败 ${fail} 项，跳过 ${skipped} 项`)
 process.exit(fail ? 1 : 0)

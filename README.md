@@ -744,6 +744,10 @@ node scripts/ingest-doc.mjs 合同扫描件.pdf --ocr --remember
   或本地 PaddleOCR（另装，体积大）。本插件不内置这些。
 - OCR 只在**显式加 `--ocr`** 时触发；普通文本层 PDF 不受影响。
 
+> 回归测试会**自动探测** OCR 依赖：`npm run check:ingest` 在没装 `pypdfium2 / Pillow`、
+> 或系统没有中文 OCR 语言包时，会打印「跳过 OCR 测试：<原因>」并**不算失败**（退出码仍为 0）。
+> 想指定装好依赖的 python：`NEBULA_PYTHON=<python 路径> npm run check:ingest`。
+
 ---
 
 ## API 一览
