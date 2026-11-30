@@ -71,6 +71,7 @@
     "check:changelog": "node scripts/check-changelog.mjs",
     "check:changelog:strict": "node scripts/check-changelog.mjs --strict",
     "check:ingest": "node scripts/check-ingest.mjs",
+    "check:mcp": "node scripts/check-mcp-tools.mjs",
     "check:downstream": "node scripts/check-downstream.mjs",
     "check:downstream:strict": "node scripts/check-downstream.mjs --strict",
     "backfill:claims": "node scripts/backfill-claims.mjs",

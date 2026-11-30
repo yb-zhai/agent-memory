@@ -51,7 +51,8 @@ git clone https://github.com/yb-zhai/agent-memory.git
 | 工具 | 作用 | 参数 |
 |---|---|---|
 | `remember` | 写入一条记忆 | `text`（必填）、`kind`、`importance`（1.0=永久置顶）、`tags` |
-| `recall` | 召回相关记忆 | `query`（必填）、`limit` |
+| `recall` | 召回相关记忆 | `query`（必填）、`limit`、`strategy`（`lex` 纯词法 / `graph` 词法×图 / `hybrid` 四臂融合，默认）、`explain`（true=附打分拆解与命中词） |
+| `explain_recall` | 解释召回：每条为什么被召回（词法/衰减/重要性/图各自贡献 + 命中词） | `query`（必填）、`id`（只看某条）、`limit`、`strategy` |
 | `stats` | 记忆库统计 | 无 |
 | `forget` | 按 id 删除 | `id`（必填） |
 | `compact` | 压缩记忆库文件（清理追加历史） | 无 |

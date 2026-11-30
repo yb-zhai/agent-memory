@@ -43,7 +43,7 @@ const DATA_DIR = path.resolve(
 
 const SERVER_INFO = {
   name: 'agent-memory',
-  version: '1.2.4',
+  version: '1.3.0',
 }
 
 // MCP 协议版本（当前规范）
@@ -127,13 +127,30 @@ const TOOLS = [
   },
   {
     name: 'recall',
-    description: '召回与 query 相关的记忆。本地四臂检索，返回按相关度排序的记忆列表。',
+    description: '召回与 query 相关的记忆。本地四臂检索，返回按相关度排序的记忆列表。strategy 可选：lex=纯词法精确匹配、graph=词法×图权重加强、hybrid=四臂融合（默认）；explain=true 时附带每条的打分拆解与命中词。',
     inputSchema: {
       type: 'object',
       properties: {
         query: { type: 'string', description: '要检索的内容' },
         limit: { type: 'number', description: '最多返回条数，默认 6' },
+        strategy: { type: 'string', enum: ['lex', 'graph', 'hybrid'], description: '召回策略，默认 hybrid（四臂融合）' },
+        explain: { type: 'boolean', description: 'true = 返回打分拆解（parts）与命中词（matchedTerms），默认 false' },
         namespace: { type: 'string', description: '目标记忆库（可选）。不填=默认单库；填了只在该子库内检索。' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'explain_recall',
+    description: '解释召回：返回 query 命中的记忆，以及每条为什么被召回——词法得分、时间衰减、重要性、图权重各自贡献多少，命中了哪些词。可选 id 只看某一条。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: '要检索的内容' },
+        id: { type: 'string', description: '只看这一条记忆（可选）' },
+        limit: { type: 'number', description: '最多分析条数，默认 6' },
+        strategy: { type: 'string', enum: ['lex', 'graph', 'hybrid'], description: '按哪种策略解释，默认 hybrid' },
+        namespace: { type: 'string', description: '目标记忆库（可选）。不填=默认单库。' },
       },
       required: ['query'],
     },
@@ -170,6 +187,26 @@ const TOOLS = [
 
 // ── 工具执行 ─────────────────────────────────────────────────────────────
 // defaultMem：默认单库实例；args.namespace 传了就切到对应子库。
+
+function normalizeStrategy(v) {
+  if (v == null) return 'hybrid'
+  const s = String(v).toLowerCase()
+  if (!['lex', 'graph', 'hybrid'].includes(s)) {
+    throw new Error(`invalid strategy: ${v}（支持 lex | graph | hybrid）`)
+  }
+  return s
+}
+
+function explainLine(h, i) {
+  const p = h.parts || {}
+  const terms = (h.matchedTerms || []).map((t) => `${t.term}(${t.weight})`).join(', ')
+  return [
+    `${i + 1}. [${h.kind}] ${h.text} (score ${h.score})`,
+    `   词法 ${p.lexical} × 衰减 ${p.decay} × 重要性 ${p.importance} × 图 ${p.graph}`,
+    `   命中词: ${terms || '(无)'}`,
+  ].join('\n')
+}
+
 async function callTool(name, args, defaultMem) {
   const ns = normalizeNamespace(args.namespace)
   const mem = ns == null ? defaultMem : await getMemory(ns)
@@ -187,11 +224,42 @@ async function callTool(name, args, defaultMem) {
     case 'recall': {
       const query = String(args.query || '')
       const limit = Math.max(1, Math.min(50, Number(args.limit) || 6))
-      const hits = await mem.recall(query, { limit })
-      const text = hits.length
-        ? hits.map((h, i) => `${i + 1}. [${h.kind}] ${h.text} (score ${h.score})`).join('\n')
-        : '(无匹配记忆)'
+      const strategy = normalizeStrategy(args.strategy)
+      const explain = args.explain === true
+      const hits = await mem.recall(query, { limit, strategy, debug: explain })
+      if (!hits.length) return { content: [{ type: 'text', text: '(无匹配记忆)' }] }
+      if (explain) {
+        const payload = hits.map((h) => ({
+          id: h.id,
+          kind: h.kind,
+          text: h.text,
+          score: h.score,
+          strategy: h.strategy,
+          parts: h.parts,
+          matchedTerms: h.matchedTerms,
+        }))
+        return { content: [{ type: 'text', text: JSON.stringify(payload) }] }
+      }
+      const text = hits.map((h, i) => `${i + 1}. [${h.kind}] ${h.text} (score ${h.score})`).join('\n')
       return { content: [{ type: 'text', text }] }
+    }
+    case 'explain_recall': {
+      const query = String(args.query || '')
+      const limit = Math.max(1, Math.min(50, Number(args.limit) || 6))
+      const strategy = normalizeStrategy(args.strategy)
+      let hits = await mem.recall(query, { limit, strategy, debug: true })
+      if (args.id) hits = hits.filter((h) => h.id === String(args.id))
+      if (!hits.length) {
+        return { content: [{ type: 'text', text: '(没有命中：query 与记忆无共同词，或候选都因 dormant/archived/冲突未召回)' }] }
+      }
+      const note = strategy === 'lex'
+        ? '（lex：仅词法参与打分）'
+        : strategy === 'graph'
+          ? '（graph：词法 × 图权重，衰减/重要性不参与）'
+          : '（hybrid：四臂融合）'
+      const lines = [`查询 "${query}" strategy=${strategy}${note}，命中 ${hits.length} 条：`, '']
+      hits.forEach((h, i) => { lines.push(explainLine(h, i), '') })
+      return { content: [{ type: 'text', text: lines.join('\n').trimEnd() }] }
     }
     case 'stats': {
       const s = await mem.stats()

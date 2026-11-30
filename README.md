@@ -540,6 +540,9 @@ node server.js
 
 **装完怎么用？** MCP 是后台工具，AI 不会自动用——直接说「**记住：xxx**」存记忆，说「**我之前说过 xxx 吗？**」取记忆。如果 AI 说没这工具，提醒它一句「你有 nebula-memory 的 MCP 工具，用 remember/recall」即可。详见 [快速上手第 6 步](https://github.com/yb-zhai/agent-memory/blob/main/docs/%E5%BF%AB%E9%80%9F%E4%B8%8A%E6%89%8B.md)。
 
+> **可编排性**：`recall` 支持 `strategy`（`lex` 纯词法精确匹配 / `graph` 词法×图权重 / `hybrid` 四臂融合，默认），
+> 还可 `explain: true` 返回打分拆解；`explain_recall` 单独查「某条记忆为什么被召回」（词法/衰减/重要性/图各自贡献 + 命中词）。
+
 ### 多个 Agent 共用一份记忆（单机多客户端）
 
 一套记忆，**同一台机器上的多个 AI 客户端共用**——这是 MCP 架构最自然的用法，也列在[「适合什么」](#适合什么典型场景)里。
@@ -775,7 +778,7 @@ node scripts/ingest-doc.mjs 合同扫描件.pdf --ocr --remember
 | 方法 | 作用 |
 |---|---|
 | `memory.remember(input)` | 写入一条记忆 |
-| `memory.recall(query)` | 四臂召回 |
+| `memory.recall(query)` | 四臂召回（`strategy`：`lex` 纯词法 / `graph` 词法×图 / `hybrid` 默认；`debug:true` 返回打分拆解） |
 | `memory.observe(input)` | 观察一条（记录但不主动召回） |
 | `memory.forget(id)` | 删除一条 |
 | `memory.stats()` | 统计（节点/边数量） |
