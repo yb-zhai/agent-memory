@@ -684,6 +684,37 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 > ② DSH 内的**「发现」**搜不到本插件（那是自定义索引源，只收 npm 包）；但**「插件市场」搜索能搜到**。上面的命令直接用，不受影响。
 > 详见[安装到 DSH](#安装到-dsh)。
 
+### 把文档喂进记忆库（可选：PDF / DOCX / PPTX → 记忆）
+
+插件运行时是**零依赖 Node**，不内置 PDF 解析。要导入文档时用附带的小脚本，它会按
+「markitdown → pdftotext → python+pypdf」自动选转换器；**一个都没装也能跑**，只会提示装什么：
+
+```powershell
+node scripts/ingest-doc.mjs --list-tools           # 先看本机有哪些转换器
+pip install --user pypdf                           # 最轻路径：下载 418 KB，装完约 3.8 MB
+node scripts/ingest-doc.mjs 报告.pdf --dry-run      # 预览前 30 行 + 字数，不写任何东西
+node scripts/ingest-doc.mjs 报告.pdf --out 报告.md  # 转成纯文本 / Markdown 落盘
+node scripts/ingest-doc.mjs 报告.pdf --remember     # 分块写进记忆库（默认 ~/.dsh/memory-nebula-data）
+node scripts/ingest-doc.mjs 报告.pdf --remember --namespace projA   # 写进独立子库
+```
+
+| 转换器 | 安装 | 成本 | 输出质量 |
+|---|---|---|---|
+| `markitdown` | `pip install 'markitdown[pdf,docx,pptx]'` | **装完约 260 MB**（实测：onnxruntime 52 + sympy 66 + numpy 31 …） | 最好：标题 / 列表 / 表格结构都保留 |
+| `pdftotext` | 装 Poppler 并加进 PATH | 取决于发行包 | 纯文本，版面简单 |
+| `python + pypdf` | `pip install --user pypdf` | **下载 418 KB / 装完 3.8 MB** | 纯文本；中文 PDF 实测可抽出正文与表格行 |
+
+> **只为了「喂进记忆库」的话，pypdf 就够了**：引擎是字面匹配（bigram / tf-idf），
+> 纯文本比 Markdown 更合适——markitdown 带进来的 `##`、`|` 这些记号反而是噪声，
+> 而它为换体积付了 68 倍的空间（260 MB vs 3.8 MB）。
+> 要保留标题/表格结构给人看（或导入 DOCX/PPTX），再装 markitdown。
+
+写入的内容带来源信息，方便以后按文档清理：`kind=note`、`tags=['doc','pdf']`、
+`meta.doc / chunk / total / via`（再用 `forget` 按 id 删）。
+
+> **扫描件（图片型 PDF）没有文本层**，脚本会返回空文本并提示「可能是扫描件，需要 OCR」——
+> 这类要先 OCR 再 `remember`。本插件不做 OCR（会破坏零依赖与纯本地边界）。
+
 ---
 
 ## API 一览

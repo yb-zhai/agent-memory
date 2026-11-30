@@ -73,7 +73,8 @@
       "node scripts/check-commit-prefix.mjs",
       "node scripts/check-encoding.mjs --all --strict",
       "node scripts/check-readme-version.mjs --strict",
-      "node scripts/check-changelog.mjs --strict"
+      "node scripts/check-changelog.mjs --strict",
+      "node scripts/check-ingest.mjs"
     ]
   }
 }

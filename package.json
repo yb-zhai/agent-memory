@@ -70,9 +70,11 @@
     "check:readme-version:strict": "node scripts/check-readme-version.mjs --strict",
     "check:changelog": "node scripts/check-changelog.mjs",
     "check:changelog:strict": "node scripts/check-changelog.mjs --strict",
+    "check:ingest": "node scripts/check-ingest.mjs",
     "check:downstream": "node scripts/check-downstream.mjs",
     "check:downstream:strict": "node scripts/check-downstream.mjs --strict",
-    "backfill:claims": "node scripts/backfill-claims.mjs"
+    "backfill:claims": "node scripts/backfill-claims.mjs",
+    "ingest": "node scripts/ingest-doc.mjs"
   },
   "dsh": {
     "bundle": {
