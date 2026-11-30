@@ -1,7 +1,7 @@
 name: Cleanup workflow runs
 
-# 一次性清理：删除两条绿色 cleanup 历史 run，并让本次 run 删除自己（自删后不留痕迹）。
-# 用完即删本文件；删文件的那次 push 不会再触发它。
+# 最后一步：通过 API 删除「Cleanup workflow runs」这个 workflow 定义本身，
+# 连带删掉它的全部 run（包括当前这次）。删完本文件即可，文件移除的那次 push 不会再触发它。
 
 on:
   push:
@@ -12,26 +12,23 @@ permissions:
   actions: write
 
 jobs:
-  delete:
+  purge-workflow:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Delete target runs, then self
+      - name: Delete the cleanup workflow definition (and all its runs)
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          SELF: ${{ github.run_id }}
         run: |
-          set -u
-          for id in 46460268785 46460043362; do
-            code=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$REPO/actions/runs/$id")
-            echo "delete $id -> HTTP $code"
-          done
-          echo "delete self ($SELF) ->"
-          curl -sS -o /dev/null -w 'HTTP %{http_code}\n' -X DELETE \
+          set -euo pipefail
+          wf=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" \
+                 -H "Accept: application/vnd.github+json" \
+                 "https://api.github.com/repos/$REPO/actions/workflows" \
+               | python3 -c "import json,sys; d=json.load(sys.stdin); print(next(w['id'] for w in d['workflows'] if w['name']=='Cleanup workflow runs'))")
+          echo "cleanup workflow id: $wf"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$REPO/actions/runs/$SELF" || true
+            "https://api.github.com/repos/$REPO/actions/workflows/$wf")
+          echo "delete workflow -> HTTP $code (204 = deleted)"
