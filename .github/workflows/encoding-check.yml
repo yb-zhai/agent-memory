@@ -29,7 +29,6 @@ on:
 
 permissions:
   contents: read
-  actions: write # 临时：清理 Release 实验 run（清理后移除）
 
 jobs:
   encoding:
@@ -84,17 +83,3 @@ jobs:
             echo ''
             echo '提交前自动拦截：`git config core.hooksPath .githooks`'
           } >> "$GITHUB_STEP_SUMMARY"
-
-      # 临时：清理 Release 实验 run，只保留真正创建 Release 的那条（清理后移除）
-      - name: 临时清理 Release 实验 run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          for rid in 46480095659 46478406256 46478246250 46478060030 46477349728 46477183459 46476495068 46476151314 46475986495 46475793718; do
-            code=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE \
-              -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
-              "https://api.github.com/repos/$REPO/actions/runs/$rid")
-            echo "delete run $rid -> HTTP $code"
-          done
