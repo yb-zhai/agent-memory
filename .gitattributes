@@ -1,8 +1,15 @@
 # git 归档 / 发布物排除规则
 #
-# docs/ 是宣传与报告素材（教程视频 2.6 MB、自包含 HTML 1.3 MB、演示 gif 0.8 MB、长图等），
-# 运行插件一个都不需要 —— 排除后用户下载从 6.07 MB 降到约 0.2 MB。
+# docs/ 是宣传与报告素材（教程视频 2.6 MB、自包含 HTML 1.3 MB、长图等），运行插件不需要 ——
+# 默认全部排除，用户下载从 6.07 MB 降到约 0.4 MB。
+#
+# 例外：README 里**直接嵌入**的 3 张展示图保留（约 0.92 MB）。它们必须随包走，
+# 否则安装后本地预览看不到图；而 GitHub 的 raw 图床在部分网络（如国内）会被阻断，
+# 光靠远程直链不可靠。加上后下载约 1.3 MB，仍在可接受范围。
 #
 # 影响面：git archive、GitHub codeload tarball（`dsh plugin add github:...` 走的也是它）
-# 都会跳过这些路径。仓库 / GitHub 页面不受影响，README 里的相对链接照常能点。
+# 都会按这里过滤。仓库 / GitHub 页面不受影响，README 里的相对链接照常能点。
 docs/ export-ignore
+docs/demo.gif -export-ignore
+docs/screenshot.jpg -export-ignore
+docs/tutorial-thumb.png -export-ignore

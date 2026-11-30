@@ -11,7 +11,7 @@
 >
 > **🖥 你在用 DeepSeek Harness（DSH）？一条命令装：`dsh plugin --profile <你的profile> add github:yb-zhai/agent-memory`**（桌面端一般填 `desktop`，见 [安装到 DSH](#安装到-dsh)）。
 
-![Nebula Memory 记忆星云面板 — 实时动画](https://raw.githubusercontent.com/yb-zhai/agent-memory/main/docs/demo.gif)
+![Nebula Memory 记忆星云面板 — 实时动画](docs/demo.gif)
 
 *记忆星云面板实时动画（v2.0.0 实测）：星云粒子呼吸 · 召回卡片轮换点亮 · 四臂命中 · RRF 融合 · 数据链实时刷新*
 
@@ -480,7 +480,7 @@ npm run backfill:claims -- /path/to/memory --dry-run   # 指定目录
 
 ### 记忆星云面板
 
-![记忆星云面板](https://raw.githubusercontent.com/yb-zhai/agent-memory/main/docs/screenshot.jpg)
+![记忆星云面板](docs/screenshot.jpg)
 
 面板实时显示：节点/边、四臂命中、RRF 融合、召回轨迹、数据链。
 
@@ -1279,7 +1279,7 @@ dsh plugin --profile <你的profile> add github:yb-zhai/agent-memory#v2.0.2
 
 ### 包里具体有哪些文件
 
-[![66 秒安装教程视频 · 点击播放](https://raw.githubusercontent.com/yb-zhai/agent-memory/main/docs/tutorial-thumb.png)](https://github.com/yb-zhai/agent-memory/blob/main/docs/tutorial-install.mp4)
+[![66 秒安装教程视频 · 点击播放](docs/tutorial-thumb.png)](https://github.com/yb-zhai/agent-memory/blob/main/docs/tutorial-install.mp4)
 
 *📹 从装进 DSH 到接入 Hindsight、验证连通性，一路 demo 下来（竖屏 1080×1920）。点缩略图或[直接打开视频](https://github.com/yb-zhai/agent-memory/blob/main/docs/tutorial-install.mp4)。*
 
