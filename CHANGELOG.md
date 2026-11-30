@@ -9,6 +9,10 @@
 
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
+> 从 1.3.14 起，以下条目由 `npm run release` 自动生成，不再手工维护；
+> 1.3.13 及更早版本为回溯整理，内容已按各 tag 实际包含的提交核对（2026-11-30）。
+> 结构由 `node scripts/check-changelog.mjs` 校验（`--strict` 阻断发版）。
+
 
 ## [2.6.0](https://github.com/yb-zhai/agent-memory/compare/v2.5.0...v2.6.0) (2026-11-30)
 
@@ -201,18 +205,6 @@ Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来�
 
 * 编码检查接入 pre-commit / CI / 发版前 ([7185023](https://github.com/yb-zhai/agent-memory/commit/71850231be598d7dc4cc0c1a09aff9097e654c40))
 
-# Changelog
-
-本项目遵循 [Semantic Versioning 2.0.0](https://semver.org/lang/zh-CN/)。
-版本变更由 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/) 自动推导，按以下三类呈现对使用者有影响的变更：
-
-- **Added** — 向下兼容的新功能（升 Minor）
-- **Fixed** — 向下兼容的缺陷修复（升 Patch）
-- **Changed / Breaking Changes** — 行为变化或不兼容的接口变更（升 Major）
-
-Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
-
-
 ## [2.0.0](https://github.com/yb-zhai/agent-memory/compare/v1.5.0...v2.0.0) (2026-11-25)
 
 ### ⚠ BREAKING CHANGES
@@ -256,6 +248,10 @@ Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来�
 * 修正 Hindsight 章节措辞，明确「未开源」指未打包而非闭源 ([b1ee9c9](https://github.com/yb-zhai/agent-memory/commit/b1ee9c997fa4d19978602cbc6e0eb8347266e0f7))
 * 修正「Hindsight 后续跟进」的说法，避免误以为语义增强不可用 ([2f375ee](https://github.com/yb-zhai/agent-memory/commit/2f375eed1cfc33d4a3aa4ae1858f39c61a7c53a8))
 * 在 CONTRACT 上方注明与业务代码的对应位置 ([054664b](https://github.com/yb-zhai/agent-memory/commit/054664b5b7aa5127150cd6b12fc3c51ab4b5a6b3))
+* CONTRIBUTING 加「推送前先自检，发现问题就停下」 ([17f3f55](https://github.com/yb-zhai/agent-memory/commit/17f3f55f5340e563e1acedec2f0b7691e64c7371))
+* CONTRIBUTING 补一条提交信息里色值要包反引号 ([effe947](https://github.com/yb-zhai/agent-memory/commit/effe94716a65287cedd9c3b310bdfa6b327f755c))
+* 标明反引号写法尚未验证，推荐直接不写 # ([9b32c63](https://github.com/yb-zhai/agent-memory/commit/9b32c636466bf1f4814b6e3170d06613c54bc88d))
+* 修正 CHANGELOG 中被误判为 issue 的十六进制色值 ([5774c11](https://github.com/yb-zhai/agent-memory/commit/5774c11115a476824d2288c52e15921d5ab68b5f))
 
 ### Chore
 
@@ -296,18 +292,6 @@ Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来�
 
 * **release:** 引入 SemVer 2.0.0 规范与自动化发版工具链 ([c9e7c93](https://github.com/yb-zhai/agent-memory/commit/c9e7c9342c8c1b83450ca28f3c51775f7bb1d279))
 
-# Changelog
-
-本项目遵循 [Semantic Versioning 2.0.0](https://semver.org/lang/zh-CN/)。
-版本变更由 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/) 自动推导：
-
-- **Added** — 向下兼容的新功能（升 Minor）
-- **Fixed** — 向下兼容的缺陷修复（升 Patch）
-- **Breaking Changes** — 不兼容的接口变更（升 Major）
-
-> 从 1.3.14 起，以下条目由 `npm run release` 自动生成，不再手工维护。
-> 1.3.13 及更早版本为回溯整理。
-
 ## [1.3.13] - 2026-11-24
 
 ### Added
@@ -333,27 +317,36 @@ Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来�
 
 ## [1.3.11] - 2026-11-24
 
-### Fixed
-
-- **memory:** 画像摘要重复写入 —— `refreshSummary` 在内容未变时仍无条件 `_rewriteNode`，而服务每 1.5 秒 tick 一次，**运行一天可累积数万行**。现改为内容未变即跳过，并给摘要刷新加 5 分钟节流。该缺陷自首版起即存在。
-
-## [1.3.10] - 2026-11-23
-
 ### Added
 
 - **memory:** 查询扩展三路补偿 + 召回效果实测报告与评测工具链。
 - **memory:** 错别字词表修正，支持 `user-dict.json` 外置词表。
+- **panel:** worker 状态灯改为六态（绿 / 粉区分 auto / manual），额度灯改为三态闪烁；manual 待机标签改为「定时」。
 
 ### Fixed
 
+- **memory:** 画像摘要重复写入 —— `refreshSummary` 在内容未变时仍无条件 `_rewriteNode`，而服务每 1.5 秒 tick 一次，**运行一天可累积数万行**。现改为内容未变即跳过，并给摘要刷新加 5 分钟节流。该缺陷自首版起即存在。
 - **server:** 端口冲突时不再递增换端口，杜绝多实例并存。
+- 对齐 `server.js` 的 `VERSION` 与 `package.json`（此前停在 1.3.8）。
+
+## [1.3.10] - 2026-11-23
+
+### Fixed
+
 - 长文本分块 + 超级节点度数上限。
+
+### Changed
+
+- 自动 / 手动压缩的收尾修补（功能主体在 1.3.9）。
 
 ## [1.3.9] - 2026-11-23
 
-### Fixed
+### Added
 
-- 长文本分块 + 超级节点度数上限。
+- 自动 / 手动压缩（engine / MCP / HTTP / 面板 / CLI 全覆盖）。
+- 命名空间（namespace）多库支持。
+- 零依赖本地 MCP server。
+- 面板召回按钮防抖（in-flight 守卫 + 2 秒冷却）。
 
 ## [1.3.8] - 2026-11-21
 
