@@ -68,6 +68,8 @@
     "check:encoding:all": "node scripts/check-encoding.mjs --all --strict",
     "check:readme-version": "node scripts/check-readme-version.mjs",
     "check:readme-version:strict": "node scripts/check-readme-version.mjs --strict",
+    "check:changelog": "node scripts/check-changelog.mjs",
+    "check:changelog:strict": "node scripts/check-changelog.mjs --strict",
     "check:downstream": "node scripts/check-downstream.mjs",
     "check:downstream:strict": "node scripts/check-downstream.mjs --strict",
     "backfill:claims": "node scripts/backfill-claims.mjs"
