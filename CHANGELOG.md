@@ -10,6 +10,43 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.7.1](https://github.com/yb-zhai/agent-memory/compare/v2.7.0...v2.7.1) (2026-12-01)
+
+### Fixed
+
+* 蒸馏压测修复：去重候选集裁剪 + 并发快照写入容错 ([a73fe54](https://github.com/yb-zhai/agent-memory/commit/a73fe5441a202dbc7b7e94f1e4ab1d210e8d79c6))
+
+### Docs
+
+* 新增蒸馏压测报告（并发/高频词/长文本/超级节点/kill-9） ([cff9f8b](https://github.com/yb-zhai/agent-memory/commit/cff9f8b88d7fd2adf9287ba806bbcd0ba27bb5b5))
+* **readme:** 版本表同步到 2.7.0，补「可解释召回」更新说明 ([8b6d269](https://github.com/yb-zhai/agent-memory/commit/8b6d269d14b194781753b223d7c39d8585e73302))
+* **readme:** 版本线表区分「已发布」与「源码待发」——npm 仍 1.3.2/1.0.11 ([0cdc513](https://github.com/yb-zhai/agent-memory/commit/0cdc5139e16ef05bfbe9e2c43130ed439a37d14b))
+* **readme:** 版本线表同步下游——npm 包 1.3.3 / 自报 1.3.3 / WorkBuddy 1.0.12 ([88518ea](https://github.com/yb-zhai/agent-memory/commit/88518ea988a9f87412e73eca94377f1a1a2523ad))
+
+### CI
+
+* 标题已同步，移除 Release workflow 的临时标题步骤 ([033ee84](https://github.com/yb-zhai/agent-memory/commit/033ee843179efda6baa1265200570352cb09f7d7))
+* 临时 run 已清理，移除 Encoding workflow 的临时步骤与 actions:write ([aef8595](https://github.com/yb-zhai/agent-memory/commit/aef8595d2024b1892449b8a39237331d4c1484e4))
+* 清理完成，移除 Encoding workflow 的临时清理步骤 ([245115d](https://github.com/yb-zhai/agent-memory/commit/245115db292133fb729a5b23c60c1d0557d938ec))
+* 清理完成，移除 Encoding workflow 的临时清理步骤 ([7a56b7d](https://github.com/yb-zhai/agent-memory/commit/7a56b7d1f5285ee4011bb8480cb7e17940488fdd))
+* 清理完成，Release workflow 去掉临时 purge 步骤与 actions:write ([538cddc](https://github.com/yb-zhai/agent-memory/commit/538cddc7c99287bdf7b9a01561839ffe86133b3b))
+* 实验 run 已清理，移除临时步骤与 actions:write ([e81f832](https://github.com/yb-zhai/agent-memory/commit/e81f8327425a6807e9c9949708066d0ab39997ad))
+* 移除一次性 Release Edit workflow，并借 Release run 清理其定义与 run ([e2241e6](https://github.com/yb-zhai/agent-memory/commit/e2241e61c16f82918066033416253f5694a5452a))
+* dispatch 验证完成，移除临时步骤与 actions:write ([04300f3](https://github.com/yb-zhai/agent-memory/commit/04300f3e17b0c09aa16f467fba912f4748d2a641))
+* **release:** 标题改为动态生成——显式输入 > CHANGELOG 首条条目摘要 > 只用 tag ([f9c1e79](https://github.com/yb-zhai/agent-memory/commit/f9c1e7927448a0cc6a98f591d6b262e6f5257ac4))
+* **release:** 恢复 title 输入（临时验证标题已还原为派生值） ([a7f6744](https://github.com/yb-zhai/agent-memory/commit/a7f6744e60ae9e4b47b52049847aff5c1467b1ac))
+* **release:** 精简 v2.7.0 Release 正文——去掉 CI 段与历史维护块引用 ([03bae90](https://github.com/yb-zhai/agent-memory/commit/03bae901012ba25bb991b7c4706a0f63674ad472))
+* **release:** 已存在不再跳过——只同步标题（正文保持不动） ([2648e9f](https://github.com/yb-zhai/agent-memory/commit/2648e9fca8d1c1d71468e6cd4a710837f4172003))
+* **release:** 用仓库 GITHUB_TOKEN 创建 GitHub Release（说明取 CHANGELOG 对应节） ([79688d2](https://github.com/yb-zhai/agent-memory/commit/79688d2d3061182151d20ff689662a552fbd0b69))
+* **temp:** 按 id 删除遗留的 Release Edit run 46475553211 ([055d688](https://github.com/yb-zhai/agent-memory/commit/055d688d171d409a43f787444d52c2f655c4db3a))
+* **temp:** 把 v2.7.0 Release 标题同步为派生标题（gh release edit） ([32e3d09](https://github.com/yb-zhai/agent-memory/commit/32e3d09bbe730e7b5db6e6bfdd7420c5a03b8cec))
+* **temp:** 借 Encoding run 清理 3 条临时提交的 push run ([7232941](https://github.com/yb-zhai/agent-memory/commit/72329419654a052b859af9ab0f2fe42140df8f67))
+* **temp:** 清理 10 条 Release 实验 run，保留真正发布那条 ([941dc67](https://github.com/yb-zhai/agent-memory/commit/941dc67bbc92db7777e13b200a8812a037dfa995))
+* **temp:** 清理 6 条实验 dispatch run ([6961aec](https://github.com/yb-zhai/agent-memory/commit/6961aeccd8f3bd5b97c5163cdf5bf3280af0f6e0))
+* **temp:** 清理旧 Encoding Check run，只留本次+最近1条 ([01120a9](https://github.com/yb-zhai/agent-memory/commit/01120a9446e497e237170786f8f4cc3937a6f3f5))
+* **temp:** 验证 actions token 能否 dispatch release.yml ([7db0dcd](https://github.com/yb-zhai/agent-memory/commit/7db0dcd638cda20355871fc13afa29c65b89fc3b))
+* **temp:** 用临时标题验证已存在 Release 的标题同步路径 ([98b3dc5](https://github.com/yb-zhai/agent-memory/commit/98b3dc5142c7128ee83f9ebafa1bbf2dc1078191))
+
 ## [2.7.0](https://github.com/yb-zhai/agent-memory/compare/v2.6.0...v2.7.0) (2026-11-30)
 
 ### Added
