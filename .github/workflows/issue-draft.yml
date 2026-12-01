@@ -14,6 +14,7 @@ jobs:
   create:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - name: Create issue if missing
         env:
           GH_TOKEN: ${{ github.token }}
@@ -68,4 +69,4 @@ jobs:
 
           回归脚本：`npm run check:store`
           EOF
-          gh issue create --title "$TITLE" --body-file body.md
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file body.md
