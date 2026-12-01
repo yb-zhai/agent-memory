@@ -18,7 +18,7 @@ on:
         description: '要发布的 tag（留空=最新 tag）'
         required: false
       title:
-        description: 'Release 标题（留空=自动从 CHANGELOG 首条 Added 生成）'
+        description: 'Release 标题（留空=自动从 CHANGELOG 本版本节首条条目生成）'
         required: false
 
 permissions:
@@ -56,13 +56,16 @@ jobs:
           const section = lines.slice(start, end)
           process.stdout.write(section.join('\n').trim() + '\n')
 
-          // 标题：显式输入 > CHANGELOG 第一条条目摘要 > 只用 tag
+          // 标题：显式输入 > CHANGELOG 本版本节第一条列表项 > 只用 tag
           let summary = ''
           if (!process.env.INPUT_TITLE) {
-            const bullet = section.find((l) => /^\* \*\*.+\*\* .+/.test(l))
+            // 取本节的第一条列表项：可以是普通 `* 摘要`，也可以是 `* **type:** 摘要`。
+            // 旧实现只匹配带 **type:** 的条目，普通修复条目会被跳过，标题被后面的
+            // Docs 条目抢占（v2.7.1 实际踩到：标题变成了 readme 那条）。
+            const bullet = section.find((l) => /^\* .+/.test(l))
             if (bullet) {
-              const m = bullet.match(/^\* \*\*(.+?)\*\* (.+?)\s*\(\[[0-9a-f]+\]\([^)]+\)\)\s*$/)
-              if (m) summary = `${m[1].replace(/:\s*$/, '')}: ${m[2]}`
+              const m = bullet.match(/^\* (?:\*\*(.+?)\*\* )?(.+?)\s*\(\[[0-9a-f]+\]\([^)]+\)\)\s*$/)
+              if (m && m[2]) summary = m[1] ? `${m[1].replace(/:\s*$/, '')}: ${m[2]}` : m[2]
             }
           }
           let title = process.env.INPUT_TITLE || (summary ? `${tag} — ${summary}` : tag)
