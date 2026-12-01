@@ -129,10 +129,10 @@
 | # | 发布物 | 当前版本 | 是什么 | 谁会关心 |
 |---|---|---|---|---|
 | 1 | **DSH 插件** `dsh-nebula-memory` | **2.7.1** | 完整产品：面板 + 四臂 + 可选 Hindsight | 用 DSH、想要面板的人 |
-| 2 | **npm 包** `nebula-memory-mcp` | **1.3.2**（源码 1.3.3 待发） | 纯 MCP 工具，供任何 MCP 客户端接入 | 用 Claude / Cursor / DSH 当 MCP 客户端的人 |
+| 2 | **npm 包** `nebula-memory-mcp` | **1.3.2**（源码 1.3.4 待发） | 纯 MCP 工具，供任何 MCP 客户端接入 | 用 Claude / Cursor / DSH 当 MCP 客户端的人 |
 | 3 | **MCP Registry 条目** | **1.5.0** | 目录发布记录（指向 npm 包） | MCP 客户端自动发现 |
-| 4 | **MCP 服务自报版本** | **1.3.2**（源码 1.3.3 待发） | 握手时返回给客户端的版本号 | 排障时看 |
-| 5 | [**WorkBuddy 版**](https://github.com/yb-zhai/nebula-workbuddy) `nebula-workbuddy-mcp` | **1.0.11**（源码 1.0.12 待发） | 同一套四臂引擎的 WorkBuddy 适配版，**另立项目维护** | 用 WorkBuddy 的人 |
+| 4 | **MCP 服务自报版本** | **1.3.2**（源码 1.3.4 待发） | 握手时返回给客户端的版本号 | 排障时看 |
+| 5 | [**WorkBuddy 版**](https://github.com/yb-zhai/nebula-workbuddy) `nebula-workbuddy-mcp` | **1.0.11**（源码 1.0.13 待发） | 同一套四臂引擎的 WorkBuddy 适配版，**另立项目维护** | 用 WorkBuddy 的人 |
 
 > ℹ️ 第 2 与第 4 条自 1.2.4 起已一致（都取自 `mcp-server.mjs` 的 VERSION），不再有「npm 和自报版本对不上」的历史问题。
 
