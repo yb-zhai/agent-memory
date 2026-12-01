@@ -3,6 +3,7 @@ name: Release
 # 用仓库自己的 GITHUB_TOKEN 创建 GitHub Release（本机没有可用的 API token，
 # 但 Actions 里的 token 有 contents:write）。发布说明从 CHANGELOG.md 对应版本节提取。
 #
+# 2026-12-01: 标题取本版本节首条列表项（普通 fix 条目优先于 Docs）
 # 用法：
 #   - push 修改本文件：为「最新 tag」建 Release；已存在则只同步标题（不动正文）
 #   - 或 Actions 页面手动 dispatch，传 tag（如 v2.7.0）；已存在同样只同步标题
