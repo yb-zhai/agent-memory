@@ -77,7 +77,8 @@
     "check:downstream:strict": "node scripts/check-downstream.mjs --strict",
     "backfill:claims": "node scripts/backfill-claims.mjs",
     "ingest": "node scripts/ingest-doc.mjs",
-    "setup:ocr": "node scripts/setup-ocr.mjs"
+    "setup:ocr": "node scripts/setup-ocr.mjs",
+    "check:store": "node scripts/check-store-scale.mjs"
   },
   "dsh": {
     "bundle": {
