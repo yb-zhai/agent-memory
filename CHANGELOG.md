@@ -10,6 +10,36 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.8.0](https://github.com/yb-zhai/agent-memory/compare/v2.7.1...v2.8.0) (2026-12-01)
+
+### Added
+
+* 本地拼音检索（可选）：全拼/声母/模糊音命中中文记忆 ([a926ae4](https://github.com/yb-zhai/agent-memory/commit/a926ae4f197955c5fea134ad0d3ff3258b77eec9))
+
+### Docs
+
+* 版本线同步下游源码版本（mcp 1.3.4 / workbuddy 1.0.13） ([8b07b26](https://github.com/yb-zhai/agent-memory/commit/8b07b26fc6d3fbfb552fd1606e7ab30cb7a131b9))
+* 报告补充修复后重测验证，移除 Issue 草稿（改发 GitHub Issue） ([b3cbea3](https://github.com/yb-zhai/agent-memory/commit/b3cbea3b64e468424b261ef7ea1c290f592e86e9))
+* README 更新到 2.7.1（蒸馏压测修复） ([a49c383](https://github.com/yb-zhai/agent-memory/commit/a49c383fe9b3ebd7646607a97f397da4efbdb816))
+
+### Test
+
+* 新增 mojibake 检查并接入 CI 与 pre-commit ([b9c0a30](https://github.com/yb-zhai/agent-memory/commit/b9c0a30f9da9c4cc8b519fae8465931e386d237e))
+
+### CI
+
+* 触发 Release 工作流以同步 v2.7.1 标题 ([18b0c4d](https://github.com/yb-zhai/agent-memory/commit/18b0c4d8d67254e8de6d7447d710f02653d186b3))
+* 简化 Issue workflow（去掉不可靠的中文去重检查） ([2dd25ae](https://github.com/yb-zhai/agent-memory/commit/2dd25aee3e8d08a79e7221a0ba27832e8c1f70b6))
+* 一次性 workflow 创建蒸馏压测 Issue ([7b46c67](https://github.com/yb-zhai/agent-memory/commit/7b46c670de40c533703917008d16b89dcddf390f))
+* 一次性回复并关闭 Issue [#1](https://github.com/yb-zhai/agent-memory/issues/1) ([5db5a7f](https://github.com/yb-zhai/agent-memory/commit/5db5a7f9cd73bc705c7bc5f626c06649bf845ece))
+* 一次性清理 Issue draft run ([ef39929](https://github.com/yb-zhai/agent-memory/commit/ef39929c454f6244b8ae5972226f3073093f3922))
+* 移除一次性 Issue 工作流（Issue [#2](https://github.com/yb-zhai/agent-memory/issues/2) 已创建） ([2843c8d](https://github.com/yb-zhai/agent-memory/commit/2843c8deac24783d44b110cf9af1b67ddf53cb35))
+* 移除一次性 Issue 回复 workflow（[#1](https://github.com/yb-zhai/agent-memory/issues/1) 已回复并关闭） ([38b62c1](https://github.com/yb-zhai/agent-memory/commit/38b62c15807147ed13269cdbf2a69c8149b60538))
+* 移除一次性清理 workflow（4 条 Issue draft run 已删） ([2adab40](https://github.com/yb-zhai/agent-memory/commit/2adab40ec70699b06d5621dbc877d9d39f294e19))
+* Issue 去重改为按标题精确匹配（中文搜索不可靠） ([b8606ca](https://github.com/yb-zhai/agent-memory/commit/b8606ca56446d23138bb651185f8d91223782fab))
+* Issue workflow 增加 checkout 并显式传 repo，修复 gh 无法推断仓库 ([f66cb21](https://github.com/yb-zhai/agent-memory/commit/f66cb21fcd656e6e9abdf9b902fbab9b460be606))
+* Release 标题取本版本节首条列表项，修复被 Docs 条目抢占 ([5140dd8](https://github.com/yb-zhai/agent-memory/commit/5140dd838db54bc5672bc8f0d459be002f0ecc21))
+
 ## [2.7.1](https://github.com/yb-zhai/agent-memory/compare/v2.7.0...v2.7.1) (2026-12-01)
 
 ### Fixed
