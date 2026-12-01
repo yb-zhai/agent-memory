@@ -106,6 +106,7 @@
 
 | 版本 | 更新 | 一句话说清 |
 |---|---|---|
+| **2.8.0** | **本地拼音检索（可选）** | 中文记忆可按全拼 `fuwuqi`、声母 `fwq`、模糊音 `suju→数据` 命中；内置 GB2312 6763 字音节表，零运行时依赖。默认关闭（薄索引 +~1.5KB/节点），配置 `pinyinIndex: true` 开启。 |
 | **2.7.1** | **稳定性修复** | 蒸馏压测修复：高频词场景写入从 O(N²) 回到线性（2 千条 6.0s→0.8s，1 万条 5.5s）；多进程并发时 `index.json` 快照 rename 失败不再中断写入。新增 `npm run check:store` 回归。 |
 | **2.7.0** | **可解释召回** | 面板右上「🔎 召回解释」：策略下拉（四臂融合 / 纯词法 / 图权重加强）+ 每条结果的「为什么？」气泡（词法/衰减/重要性/图各自贡献 + 命中词权重）。MCP 同步支持 `recall{strategy}` 与 `explain_recall`。 |
 | **2.6.0** | **历史回填工具** | 升级前写入的老记忆没有 claim（冲突规则是写入时抽的）。`npm run backfill:claims -- --dry-run` 先看会补多少、发现多少冲突；`--apply` 才写回。规则与运行时一致，幂等。 |
@@ -128,11 +129,11 @@
 
 | # | 发布物 | 当前版本 | 是什么 | 谁会关心 |
 |---|---|---|---|---|
-| 1 | **DSH 插件** `dsh-nebula-memory` | **2.7.1** | 完整产品：面板 + 四臂 + 可选 Hindsight | 用 DSH、想要面板的人 |
-| 2 | **npm 包** `nebula-memory-mcp` | **1.3.2**（源码 1.3.4 待发） | 纯 MCP 工具，供任何 MCP 客户端接入 | 用 Claude / Cursor / DSH 当 MCP 客户端的人 |
+| 1 | **DSH 插件** `dsh-nebula-memory` | **2.8.0** | 完整产品：面板 + 四臂 + 可选 Hindsight | 用 DSH、想要面板的人 |
+| 2 | **npm 包** `nebula-memory-mcp` | **1.3.2**（源码 1.4.0 待发） | 纯 MCP 工具，供任何 MCP 客户端接入 | 用 Claude / Cursor / DSH 当 MCP 客户端的人 |
 | 3 | **MCP Registry 条目** | **1.5.0** | 目录发布记录（指向 npm 包） | MCP 客户端自动发现 |
 | 4 | **MCP 服务自报版本** | **1.3.2**（源码 1.3.4 待发） | 握手时返回给客户端的版本号 | 排障时看 |
-| 5 | [**WorkBuddy 版**](https://github.com/yb-zhai/nebula-workbuddy) `nebula-workbuddy-mcp` | **1.0.11**（源码 1.0.13 待发） | 同一套四臂引擎的 WorkBuddy 适配版，**另立项目维护** | 用 WorkBuddy 的人 |
+| 5 | [**WorkBuddy 版**](https://github.com/yb-zhai/nebula-workbuddy) `nebula-workbuddy-mcp` | **1.0.11**（源码 1.1.0 待发） | 同一套四臂引擎的 WorkBuddy 适配版，**另立项目维护** | 用 WorkBuddy 的人 |
 
 > ℹ️ 第 2 与第 4 条自 1.2.4 起已一致（都取自 `mcp-server.mjs` 的 VERSION），不再有「npm 和自报版本对不上」的历史问题。
 
