@@ -20,7 +20,10 @@ jobs:
         run: |
           set -euo pipefail
           TITLE='蒸馏压测发现并修复：高频词写入 O(N²)、并发快照 EPERM 导致写进程退出'
-          if [ "$(gh issue list --state all --search '蒸馏压测发现并修复' --json number --jq 'length')" != "0" ]; then
+          # 中文 search 关键词会被 GitHub 搜索忽略（可能匹配到全部 issue），
+          # 改为拉全量列表后按标题精确比较。
+          EXISTS=$(gh issue list --state all --limit 100 --json title | jq --arg t "$TITLE" '[.[] | select(.title == $t)] | length')
+          if [ "$EXISTS" != "0" ]; then
             echo "issue already exists, skipping"
             exit 0
           fi
