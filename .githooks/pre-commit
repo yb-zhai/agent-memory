@@ -37,4 +37,20 @@ if [ $? -ne 0 ]; then
     exit 1
 fi
 
+# 合法 UTF-8 但内容是双重编码乱码（Issue #1 那类）也要拦
+if [ -f scripts/check-mojibake.mjs ]; then
+    echo "[pre-commit] 乱码检查中 …"
+    node scripts/check-mojibake.mjs
+    if [ $? -ne 0 ]; then
+        echo ""
+        echo "============================================================"
+        echo " 提交被拦下：检测到疑似双重编码乱码。"
+        echo " 从上一个正常版本恢复内容，或重新写入正确中文。"
+        echo " 不要用 PowerShell 5.1 的 Get-Content | Set-Content 改中文文件。"
+        echo " 自查：npm run check:mojibake"
+        echo "============================================================"
+        exit 1
+    fi
+fi
+
 exit 0

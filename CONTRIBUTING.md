@@ -258,6 +258,23 @@ npm run check:encoding:all      # BOM + 仓库内行尾，严格模式
 > **行尾以「仓库内存储格式」为准。** 本仓库设了 `core.autocrlf=true`，工作区检出是 CRLF
 > 属正常现象；脚本查的是 `git show HEAD:<file>` 的内容，所以不会误报。
 
+##### 内容乱码：合法 UTF-8 也可能是坏的
+
+Issue #1「doc全都乱码了啊」就是这类：README 被 PowerShell 5.1 的
+`Get-Content | Set-Content -Encoding UTF8` 做了一次「UTF-8 → GBK → UTF-8」，
+文件仍是**合法 UTF-8**，但中文全部变成典型的双重编码乱码。BOM/行尾检查查不出来，
+所以另设：
+
+```bash
+npm run check:mojibake
+```
+
+CI 会跑它，并且会故意造一份乱码样例自证能抓到；pre-commit 也接入了。
+
+> 改中文文档时不要用 PowerShell 5.1 的 `Get-Content | Set-Content`；用 Node
+> （本仓库的脚本/编辑器工具），或
+> `[IO.File]::ReadAllText` + `[IO.File]::WriteAllText($p, $s, [Text.UTF8Encoding]::new($false))`。
+
 ##### 为什么 `*.ps1` 必须带 BOM
 
 PowerShell 5.1 读**无 BOM** 的 UTF-8 脚本时，会按系统 ANSI 代码页解析——中文 Windows 上是 GBK。

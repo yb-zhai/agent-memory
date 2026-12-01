@@ -78,7 +78,8 @@
     "backfill:claims": "node scripts/backfill-claims.mjs",
     "ingest": "node scripts/ingest-doc.mjs",
     "setup:ocr": "node scripts/setup-ocr.mjs",
-    "check:store": "node scripts/check-store-scale.mjs"
+    "check:store": "node scripts/check-store-scale.mjs",
+    "check:mojibake": "node scripts/check-mojibake.mjs"
   },
   "dsh": {
     "bundle": {

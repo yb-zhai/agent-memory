@@ -22,6 +22,7 @@ on:
       - '**/*.cmd'
       - '**/package.json'
       - 'scripts/check-encoding.mjs'
+      - 'scripts/check-mojibake.mjs'
       - '.github/workflows/encoding-check.yml'
   push:
     branches: [main]
@@ -46,10 +47,27 @@ jobs:
       - name: Syntax check the checker itself
         run: node --check scripts/check-encoding.mjs
 
+      - name: Syntax check the mojibake checker
+        run: node --check scripts/check-mojibake.mjs
+
       # --all 连行尾一起查。CI 里是全新 clone（core.autocrlf=false），
       # 工作区与仓库内容一致，不会受本机 autocrlf 影响。
       - name: Run encoding check
         run: node scripts/check-encoding.mjs --all --strict
+
+      # 拦「合法 UTF-8 但内容是双重编码乱码」的文档（Issue #1 那类）。
+      - name: Run mojibake check
+        run: node scripts/check-mojibake.mjs
+
+      # 自证有效：故意造一个 mojibake 样例文件，检查器必须报错。
+      - name: Self-test (mojibake must be caught)
+        run: |
+          echo '6ZeG5py157e355KnPyDot68g57u+5rmw6Y2mPyDnu6/ojaTnsrog6ZCo5Yus5pqf6Y65PyDplJs/' | base64 -d > /tmp/mojibake-sample.md
+          if node scripts/check-mojibake.mjs /tmp/mojibake-sample.md; then
+            echo "::error::检查器未能发现 mojibake —— 检查器已失效"
+            exit 1
+          fi
+          echo "检查器正确识别出 mojibake。"
 
       # 自证有效：故意去掉 install.ps1 的 BOM，检查器必须报错。
       # 防的是「检查器坏了但一直报绿」。
@@ -79,7 +97,7 @@ jobs:
             echo '| `*.mjs` / `*.cjs` / `*.js` / `*.html` / `*.cmd` / `*.json` | 无 | LF |'
             echo '| `*.md` | 无 | 不强制 |'
             echo ''
-            echo '本地自查：`npm run check:encoding`（只查 BOM）/ `npm run check:encoding:all`（含行尾）'
+            echo '本地自查：`npm run check:encoding`（只查 BOM）/ `npm run check:encoding:all`（含行尾）/ `npm run check:mojibake`（双重编码乱码）'
             echo ''
             echo '提交前自动拦截：`git config core.hooksPath .githooks`'
           } >> "$GITHUB_STEP_SUMMARY"
