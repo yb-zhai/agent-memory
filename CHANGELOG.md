@@ -10,6 +10,16 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.8.1](https://github.com/yb-zhai/agent-memory/compare/v2.8.0...v2.8.1) (2026-12-01)
+
+### Changed
+
+* 拼音索引体积与长文本预算优化 ([9be8c36](https://github.com/yb-zhai/agent-memory/commit/9be8c3632b510139e89de0d474f630cb4a9ef473))
+
+### Docs
+
+* README 更新到 2.8.0（本地拼音检索）并同步下游源码版本 ([e615f8a](https://github.com/yb-zhai/agent-memory/commit/e615f8a5ce4642314e735efaf31408117f747131))
+
 ## [2.8.0](https://github.com/yb-zhai/agent-memory/compare/v2.7.1...v2.8.0) (2026-12-01)
 
 ### Added
