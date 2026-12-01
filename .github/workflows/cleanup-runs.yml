@@ -1,0 +1,34 @@
+name: Cleanup runs (temp)
+
+# 一次性：删除 4 条 Issue draft (temp) run，并在结束时尝试删除自身。
+on:
+  push:
+    paths:
+      - .github/workflows/cleanup-runs.yml
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete temp runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ids=$(gh api "repos/$REPO/actions/runs?per_page=100" --jq '.workflow_runs[] | select(.name=="Issue draft (temp)") | .id')
+          echo "found: ${ids:-none}"
+          for id in $ids; do
+            echo "deleting $id"
+            gh api -X DELETE "repos/$REPO/actions/runs/$id" || true
+          done
+          sleep 2
+          if gh api -X DELETE "repos/$REPO/actions/runs/${{ github.run_id }}"; then
+            echo "self run deleted"
+          else
+            echo "self run deletion failed (run will remain)"
+          fi
