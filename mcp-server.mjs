@@ -54,10 +54,13 @@ const PROTOCOL_VERSION = '2024-11-05'
 // 传了则用 DATA_DIR/__ns__/<name> 子目录，各库互不干扰。
 const NS_ROOT = path.join(DATA_DIR, '__ns__')
 
-// 引擎选项：只暴露多进程场景真正需要的那个开关。
+// 引擎选项：只暴露多进程场景真正需要的开关。
 // NEBULA_WATCH_EXTERNAL_WRITES=1 → 每次 recall 前增量吸收别的进程刚写入的行（默认关）。
+// NEBULA_PINYIN_INDEX=1 → 建本地拼音索引（薄索引 +~1.5KB/节点，默认关）。
 const ENGINE_OPTS = {
   watchExternalWrites: process.env.NEBULA_WATCH_EXTERNAL_WRITES === '1',
+  pinyinIndex: process.env.NEBULA_PINYIN_INDEX === '1',
+  fuzzyPinyin: process.env.NEBULA_FUZZY_PINYIN !== '0',
 }
 const memCache = new Map() // namespace -> NebulaMemory 实例
 
