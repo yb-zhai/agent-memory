@@ -42,6 +42,7 @@
     "config.example.json",
     ".env.example",
     "README.md",
+    "screenshots.json",
     "LICENSE",
     "CONTRIBUTING.md",
     "SECURITY.md",
