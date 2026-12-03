@@ -389,6 +389,20 @@ const context = await memory.recall('老板喝什么？')   // → 命中「冰�
 
 ### 睡眠整理（Sleep Cycle）：低峰期自己做保洁
 
+先把两层分开，避免把「遗忘」只理解成半夜归档：
+
+| 层 | 时机 | 做什么 |
+|---|---|---|
+| **ACT 实时衰减** | 每次召回 | 激活臂按 FSRS 曲线算 `R = exp(-Δt/S)`，越久没访问权重越低；召回命中会 `touch`，提高 stability 并更新 `lastAccessAt` |
+| **Sleep Cycle 离线休眠** | `close()` 低峰期 / 手动 | 裁断边、归档寒暄垃圾、压实 JSONL；只做物理清理，不参与召回排序 |
+
+> 所以「让 AI 遗忘」不是只靠 Sleep Cycle：**召回时 ACT 已经按时间衰减排过序**；
+> Sleep Cycle 只是把长期不用的垃圾从磁盘/内存里休眠掉。
+
+实现位置：`memory/dynamics.cjs` 的 `retention()` / `touchNode()` 负责 FSRS 曲线与访问记账，
+`memory/recall.cjs` 的激活臂用 `importance × retention` 计算权重，
+`memory/store.cjs` 的 `recallFragments()` 命中后调用 `touchNode`，三者是同一条链路。
+
 人脑睡觉时清垃圾，本地库也可以 —— 但**只用规则，不调模型**（0 token）：
 
 | 步骤 | 做什么 | 阈值（可配） |
