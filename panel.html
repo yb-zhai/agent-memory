@@ -81,6 +81,27 @@
 #rc-panel select{background:rgba(3,8,13,.7);border:1px solid rgba(120,180,220,.2);color:#dbe7f3;
     border-radius:6px;padding:3px 6px;font-size:12px}
 #rc-panel .rc-hint{font-size:10px;color:#7d93a8;margin-top:6px;line-height:1.5}
+#hp-panel{display:none;position:fixed;right:18px;top:62px;width:420px;max-height:calc(100vh - 86px);overflow:auto;
+  background:rgba(7,12,20,.985);border:1px solid rgba(56,225,255,.28);border-radius:12px;padding:14px;
+  box-shadow:0 18px 48px rgba(0,0,0,.55);z-index:220;color:#cfe3f2;font-size:11px;line-height:1.6}
+#hp-panel.open{display:block}
+#hp-panel h3{margin:0 0 2px;font-size:14px;color:#e8f6ff;font-weight:600}
+#hp-panel h3 span{float:right;font-size:9px;color:#6f879b;font-weight:400;padding-top:3px}
+#hp-panel h4{margin:12px 0 5px;font-size:11px;color:#38e1ff;font-weight:600;letter-spacing:.4px}
+#hp-panel .hp-kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+#hp-panel .hp-kpi div{background:rgba(56,225,255,.06);border:1px solid rgba(120,180,220,.14);border-radius:8px;padding:7px 8px}
+#hp-panel .hp-kpi b{display:block;font-size:15px;color:#e8f6ff;font-weight:600;line-height:1.3}
+#hp-panel .hp-kpi em{font-style:normal;font-size:9px;color:#7d93a8}
+#hp-panel .hp-bar{height:5px;border-radius:3px;background:rgba(120,180,220,.16);overflow:hidden;margin:2px 0 5px}
+#hp-panel .hp-bar i{display:block;height:100%;background:#38e1ff;border-radius:3px}
+#hp-panel .hp-row{display:flex;justify-content:space-between;gap:8px;color:#9fb8cb}
+#hp-panel .hp-list{margin:0;padding:0;list-style:none}
+#hp-panel .hp-list li{padding:4px 0;border-bottom:1px dashed rgba(120,180,220,.10);color:#b9cfdf}
+#hp-panel .hp-list li:last-child{border-bottom:0}
+#hp-panel .hp-warn{margin:4px 0;padding:6px 8px;border-left:2px solid #fbbf24;background:rgba(251,191,36,.06);color:#fde6b0}
+#hp-panel .hp-ok{color:#6ee7b7}
+#hp-panel button.hp-refresh{width:100%;margin-top:10px;background:rgba(56,225,255,.10);border:1px solid rgba(56,225,255,.35);
+  color:#38e1ff;border-radius:8px;padding:6px 0;font-size:11px;cursor:pointer}
 #rc-list{margin-top:8px;max-height:300px;overflow:auto}
 .rc-item{border-top:1px dashed rgba(120,180,220,.15);padding:6px 0}
 .rc-item .rc-q{color:#9fd8ef;word-break:break-all;line-height:1.45}
@@ -144,6 +165,10 @@
       <div class="rc-hint">策略只影响下一次「试一次召回」；点开一条可看它为什么被召回。</div>
       <div id="rc-list"></div>
     </div>
+  </span>
+  <span class="cfg-wrap" id="hp-entry">
+    <button id="hp-btn" class="tb-btn">🩺 健康报告</button>
+    <div id="hp-panel"><div id="hp-body"><div class="rc-hint">统计中…</div></div></div>
   </span>
 </div>
 <div id="quota-banner"></div>
@@ -3153,6 +3178,75 @@ if ($('rc-btn')) $('rc-btn').addEventListener('click', () => {
   p.classList.toggle('open');
   if (p.classList.contains('open')) renderExplainList();
 });
+
+// ── 健康报告：只读 /report，纯本地统计，不触发召回也不写库 ──
+function hpEsc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))
+}
+function hpNum(value) {
+  return Number(value || 0).toLocaleString('zh-CN')
+}
+function hpPct(value) {
+  return (Number(value || 0) * 100).toFixed(1) + '%'
+}
+async function loadHealthReport() {
+  const body = $('hp-body')
+  if (!body) return
+  body.innerHTML = '<div class="rc-hint">统计中…</div>'
+  try {
+    const resp = await fetch('/report')
+    const r = await resp.json()
+    if (!resp.ok || !r.ok) throw new Error(r.error || `HTTP ${resp.status}`)
+    const t = r.totals || {}
+    const a = r.activity || {}
+    const g = r.graph || {}
+    const d = r.duplicates || {}
+    const buckets = (r.retention && r.retention.buckets) || []
+    const kindText = Object.entries(r.byKind || {}).map(([k, v]) => `${hpEsc(k)} ${hpNum(v)}`).join(' · ') || '—'
+    const bars = buckets.map((b) => {
+      const pct = Math.max(0, Math.min(100, Number(b.ratio || 0) * 100))
+      return `<div class="hp-row"><span>${hpEsc(b.key)}</span><span>${hpNum(b.count)} · ${hpPct(b.ratio)}</span></div>
+        <div class="hp-bar"><i style="width:${pct.toFixed(1)}%"></i></div>`
+    }).join('')
+    const top = (a.topAccessed || []).map((x, i) =>
+      `<li>${i + 1}. ${hpEsc(x.text)} <span style="color:#6f879b">· ${hpEsc(x.kind)} · access ${hpNum(x.access)} · R ${Number(x.retention || 0).toFixed(2)}</span></li>`
+    ).join('') || '<li style="color:#6f879b">暂无访问记录</li>'
+    const warns = (r.warnings || []).map((w) => `<div class="hp-warn">${hpEsc(w)}</div>`).join('')
+      || '<div class="hp-ok">✓ 暂无规则告警</div>'
+    body.innerHTML = `
+      <h3>本地记忆健康报告<span>${hpEsc(new Date(r.generatedAt).toLocaleString('zh-CN'))}</span></h3>
+      <div class="rc-hint" style="margin-top:2px">只读统计 · 0 token · 不调用 LLM / Hindsight</div>
+      <div class="hp-kpi">
+        <div><b>${hpNum(t.nodes)}</b><em>节点</em></div>
+        <div><b>${hpNum(t.edges)}</b><em>边</em></div>
+        <div><b>${hpNum(t.archived)}</b><em>归档</em></div>
+        <div><b>${Number(r.retention?.avg || 0).toFixed(2)}</b><em>平均 R</em></div>
+      </div>
+      <h4>类型分布</h4><div class="rc-hint">${kindText}</div>
+      <h4>ACT 可提取度</h4>${bars || '<div class="rc-hint">暂无数据</div>'}
+      <h4>活跃度</h4>
+      <div class="hp-row"><span>最近 7 天访问</span><span>${hpNum(a.last7d)}</span></div>
+      <div class="hp-row"><span>最近 30 天访问</span><span>${hpNum(a.last30d)}</span></div>
+      <div class="hp-row"><span>30 天未访问（未归档）</span><span>${hpNum(a.cold30d)}</span></div>
+      <div class="hp-row"><span>从未访问</span><span>${hpNum(a.neverAccessed)}</span></div>
+      <h4>最常访问</h4><ul class="hp-list">${top}</ul>
+      <h4>图谱</h4>
+      <div class="hp-row"><span>孤立节点</span><span>${hpNum(g.orphanNodes)} · ${hpPct(g.orphanRatio)}</span></div>
+      <div class="hp-row"><span>重复文本</span><span>${hpNum(d.groups)} 组 / ${hpNum(d.nodes)} 条</span></div>
+      <h4>提示</h4>${warns}
+      <button class="hp-refresh" id="hp-refresh">刷新报告</button>`
+    const refresh = $('hp-refresh')
+    if (refresh) refresh.addEventListener('click', loadHealthReport)
+  } catch (error) {
+    body.innerHTML = `<div class="rc-hint" style="color:#fb7185">读取失败：${hpEsc(error.message || error)}</div>`
+  }
+}
+if ($('hp-btn')) $('hp-btn').addEventListener('click', () => {
+  const panel = $('hp-panel')
+  if (!panel) return
+  panel.classList.toggle('open')
+  if (panel.classList.contains('open')) loadHealthReport()
+})
 
 // ── Hindsight 连接设置（地址 + API Key；key 用 DPAPI 加密存本机，重启自动恢复）──
 async function loadConn() {

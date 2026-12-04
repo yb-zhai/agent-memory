@@ -81,6 +81,7 @@
     "setup:ocr": "node scripts/setup-ocr.mjs",
     "check:store": "node scripts/check-store-scale.mjs",
     "check:act": "node scripts/check-act-retention.mjs",
+    "check:health": "node scripts/check-health-report.mjs",
     "check:mojibake": "node scripts/check-mojibake.mjs",
     "check:pinyin": "node scripts/check-pinyin.mjs"
   },

@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url'
 
 import { MemoryEngine, MODES } from './lib/engine.mjs'
 import { LegacyStats, recencyWeight } from './lib/legacy-stats.mjs'
+import { buildHealthReport } from './lib/health-report.mjs'
 import * as keyVault from './lib/key-vault.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -1015,6 +1016,13 @@ export class MemoryNebulaServer {
       return
     }
     if (pathname === '/state') { sendJson(res, 200, await this.currentState()); return }
+    if (pathname === '/report') {
+      const mem = this.engine?.local?.mem
+      if (!mem) { sendJson(res, 503, { ok: false, error: 'local memory not ready' }); return }
+      try { sendJson(res, 200, buildHealthReport(mem)) }
+      catch (error) { sendJson(res, 500, { ok: false, error: error.message }) }
+      return
+    }
     if (pathname === '/events') { this.serveEvents(res); return }
     if (pathname === '/recall') { await this.handleRecall(url, res); return }
     if (pathname === '/explain') { await this.handleExplain(url, res); return }
