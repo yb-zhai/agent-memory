@@ -12,5 +12,8 @@
   "graphRefreshMs": 60000,
   "requestTimeoutMs": 8000,
   "recallTopK": 8,
-  "budgetChars": 1400
+  "budgetChars": 1400,
+  "recallHook": true,
+  "recallHookTopK": 3,
+  "recallHookBudget": 420
 }
