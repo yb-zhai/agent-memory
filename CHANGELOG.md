@@ -10,6 +10,34 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.9.0](https://github.com/yb-zhai/agent-memory/compare/v2.8.1...v2.9.0) (2026-12-04)
+
+### Added
+
+* 本地记忆健康报告：面板「健康报告」+ 只读 `GET /report`，统计 ACT 分桶、活跃度、孤立/重复与规则告警 ([ca0897b](https://github.com/yb-zhai/agent-memory/commit/ca0897b26e26cc7c459cd3f77772b27bf4a0d4e3))
+* 过程级 recall Hook：`agent/pre-step` 用最近 3 条消息做本地轻量召回，命中才注入，同一上下文不重复 ([0f6696c](https://github.com/yb-zhai/agent-memory/commit/0f6696cfc2be9d1084a278d9b150e04a66e9adfc))
+
+### Fixed
+
+* `package.json` 的 `files` 加入 `screenshots.json`，确保发布包包含截图清单 ([6ee3a86](https://github.com/yb-zhai/agent-memory/commit/6ee3a862e4981ad244425cbf68a7b30c596255a0))
+
+### Docs
+
+* 澄清 ACT 实时衰减与 Sleep Cycle 离线休眠的分工 ([7cd0501](https://github.com/yb-zhai/agent-memory/commit/7cd0501d97adae22c03b5ae7a91282eced1e8b26))
+* README 增加 Glama 徽章 ([6efa9ea](https://github.com/yb-zhai/agent-memory/commit/6efa9ea))
+* README 增加 ACT / Encoding Check workflow 状态徽章 ([765a4e7](https://github.com/yb-zhai/agent-memory/commit/765a4e724ad023ad3c9406da577c5eaab6cc66b4))
+* 记录 recall Hook 配置项 `recallHook` / `recallHookTopK` / `recallHookBudget` ([74cbfba](https://github.com/yb-zhai/agent-memory/commit/74cbfba7168bd6f325887997a9c83681df306cfe))
+* 同步下游 npm 版本（mcp 1.4.1 / workbuddy 1.1.1） ([319e211](https://github.com/yb-zhai/agent-memory/commit/319e211))
+* README 更新到 2.8.1（拼音索引瘦身）并同步下游源码版本 ([7f81ea2](https://github.com/yb-zhai/agent-memory/commit/7f81ea2))
+
+### Test
+
+* 新增 ACT retention 回归测试 ([4f94afc](https://github.com/yb-zhai/agent-memory/commit/4f94afc2696a4a91ad7836443ed2c087aa425ba2))
+
+### CI
+
+* ACT retention 测试接入 GitHub Actions ([d69ca6d](https://github.com/yb-zhai/agent-memory/commit/d69ca6d59d6c13ac9c4acd042f2f73f6a65e8713))
+
 ## [2.8.1](https://github.com/yb-zhai/agent-memory/compare/v2.8.0...v2.8.1) (2026-12-01)
 
 ### Changed
