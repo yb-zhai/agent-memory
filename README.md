@@ -4,6 +4,8 @@
 
 一个自包含的记忆引擎：**本地 JSONL 四臂召回**（词法 / 激活 / 图扩散 / 画像）+ **可交互的记忆星云可视化面板**，可选叠加 **Hindsight HTTP API** 做语义增强。核心引擎永远可独立运行——**不联网、不烧钱、不依赖任何数据库或 LLM**。
 
+[![ACT Retention](https://github.com/yb-zhai/agent-memory/actions/workflows/act-retention.yml/badge.svg?branch=main)](https://github.com/yb-zhai/agent-memory/actions/workflows/act-retention.yml)
+[![Encoding Check](https://github.com/yb-zhai/agent-memory/actions/workflows/encoding-check.yml/badge.svg?branch=main)](https://github.com/yb-zhai/agent-memory/actions/workflows/encoding-check.yml)
 [![license](https://img.shields.io/badge/license-MIT-green)](#许可)
 [![zero-dependency](https://img.shields.io/badge/dependencies-0-blue)](#)
 [![yb-zhai/agent-memory MCP server](https://glama.ai/mcp/servers/yb-zhai/agent-memory/badges/score.svg)](https://glama.ai/mcp/servers/yb-zhai/agent-memory)
