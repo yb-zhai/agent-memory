@@ -10,6 +10,12 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.9.1](https://github.com/yb-zhai/agent-memory/compare/v2.9.0...v2.9.1) (2026-12-05)
+
+### Fixed
+
+* 健康报告 `neverAccessed` / `last7d` / `last30d` 改按 `lastAccessAt` 判断，不再把创建时间误算成访问 ([1e81f75](https://github.com/yb-zhai/agent-memory/commit/1e81f751943558377b50c4c1502f68936b4a580c))
+
 ## [2.9.0](https://github.com/yb-zhai/agent-memory/compare/v2.8.1...v2.9.0) (2026-12-04)
 
 ### Added
