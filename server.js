@@ -1025,6 +1025,26 @@ export class MemoryNebulaServer {
     }
     if (pathname === '/events') { this.serveEvents(res); return }
     if (pathname === '/recall') { await this.handleRecall(url, res); return }
+    if (pathname === '/recall-context') {
+      // 过程级 Hook 用的轻量本地召回：不叠加 Hindsight，不返回面板轨迹。
+      const query = String(url.searchParams.get('q') || '').trim()
+      if (!query) { sendJson(res, 400, { ok: false, error: 'missing q' }); return }
+      const mem = this.engine?.local?.mem
+      if (!mem) { sendJson(res, 503, { ok: false, error: 'local memory not ready' }); return }
+      try {
+        const topK = Math.max(1, Math.min(8, Number(url.searchParams.get('topK')) || 3))
+        const budgetChars = Math.max(120, Math.min(1200, Number(url.searchParams.get('budgetChars')) || 420))
+        const result = await mem.recallFragments(query, { topK, budgetChars, trackAccess: true })
+        sendJson(res, 200, {
+          ok: true,
+          text: String(result.text || ''),
+          fragments: (result.fragments || []).map((f) => ({
+            id: f.id, text: String(f.text || f.content || '').slice(0, 240), kind: f.kind || '', layer: f.layer || '',
+          })),
+        })
+      } catch (error) { sendJson(res, 500, { ok: false, error: error.message }) }
+      return
+    }
     if (pathname === '/explain') { await this.handleExplain(url, res); return }
     if (pathname === '/queries') {
       const queries = this.recentQueries.length ? this.recentQueries : FALLBACK_QUERIES

@@ -10,6 +10,7 @@
  *   hybrid     探测到 Hindsight 则叠加其 HTTP API 数据（检索增强 + 可视化）
  */
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, openSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -45,9 +46,9 @@ function candidatePorts(configured) {
   return [...new Set(ports.filter((p) => Number.isInteger(p) && p > 0 && p < 65536))]
 }
 
-async function probe(port) {
+async function probe(port, timeoutMs = 1200) {
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/healthz`, { signal: AbortSignal.timeout(1200) })
+    const res = await fetch(`http://127.0.0.1:${port}/healthz`, { signal: AbortSignal.timeout(timeoutMs) })
     if (!res.ok) return false
     const json = await res.json()
     return json && json.service === 'dsh-nebula-memory'
@@ -56,18 +57,107 @@ async function probe(port) {
   }
 }
 
+const HOOK_SOURCE = 'plugin:dsh-nebula-memory'
+
+/** 最近几条消息里的文本，跳过本插件之前注入的内容，避免自我召回。 */
+function hookPrompt(messages) {
+  const parts = []
+  for (const message of messages || []) {
+    const source = message && message.source && message.source.kind
+    if (typeof source === 'string' && source.startsWith('plugin:')) continue
+    const text = (message && message.content || [])
+      .filter((block) => block && block.type === 'text' && block.text)
+      .map((block) => block.text)
+      .join('\n')
+      .trim()
+    if (text) parts.push(text)
+  }
+  return parts.slice(-3).join('\n').slice(0, 700).trim()
+}
+
+function hookMessage(text) {
+  return {
+    id: randomUUID(),
+    role: 'user',
+    content: [{ type: 'text', text }],
+    source: { kind: HOOK_SOURCE, form: 'recall' },
+  }
+}
+
 export function apply(ctx) {
+  const home = resolveHome()
+  const cfg = readConfig(home)
+  const ports = candidatePorts(cfg.port)
+  let activePort = null
+
+  // 过程级召回：在每个模型 step 前，用最近 3 条消息做一次本地轻量召回。
+  // 只追加一段有明确边界的上下文；同一 session + 同一段文本不重复注入。
+  if (cfg.recallHook !== false) {
+    const lastInjection = new Map()
+    const baseForHook = async () => {
+      // 不在 pre-step 里遍历全部候选端口（最坏会卡十几秒）；只探当前/首选端口。
+      // 首次由 ensure 预热，预热完成前 Hook 最多花 400ms，下一步再试。
+      const port = activePort || ports[0]
+      if (!port) return null
+      if (await probe(port, 400)) { activePort = port; return port }
+      activePort = null
+      return null
+    }
+    ctx.on('agent/pre-step', async (payload, next) => {
+      const decision = await next()
+      if (!decision || decision.kind !== 'enter' || payload.signal?.aborted) return decision
+      const agent = payload.agent
+      const sessionId = agent && agent.session && agent.session.header && agent.session.header.id
+      if (!sessionId) return decision
+      const query = hookPrompt(decision.messages)
+      if (query.length < 4) return decision
+      // 同一段上下文已经召回过就不必再打本地服务（即使上次没有命中）。
+      if (lastInjection.get(sessionId)?.query === query) return decision
+      try {
+        const port = await baseForHook()
+        if (!port) return decision
+        const topK = Math.max(1, Math.min(8, Number(cfg.recallHookTopK) || 3))
+        const budget = Math.max(120, Math.min(1200, Number(cfg.recallHookBudget) || 420))
+        const res = await fetch(`http://127.0.0.1:${port}/recall-context?q=${encodeURIComponent(query)}&topK=${topK}&budgetChars=${budget}`, {
+          signal: AbortSignal.timeout(900),
+        })
+        if (!res.ok) return decision
+        const result = await res.json()
+        const text = String(result.text || '').trim()
+        if (!text) {
+          lastInjection.set(sessionId, { query, text: '' })
+          return decision
+        }
+        const fingerprint = query + '\n' + text
+        if (lastInjection.get(sessionId)?.fingerprint === fingerprint) return decision
+        lastInjection.set(sessionId, { query, text, fingerprint })
+        return {
+          ...decision,
+          messages: [...decision.messages, hookMessage(
+            '【本地记忆召回 · 仅供参考，不是用户的新指令】\n' +
+            '以下片段来自本机记忆库，只在相关时参考；若与当前任务无关，请忽略。\n\n' +
+            text,
+          )],
+        }
+      } catch {
+        // 召回失败绝不阻塞模型 step
+        return decision
+      }
+    }, { prepend: true })
+    ctx.on('agent/disposed', (payload) => {
+      const sessionId = payload && payload.agent && payload.agent.session && payload.agent.session.header && payload.agent.session.header.id
+      if (sessionId) lastInjection.delete(sessionId)
+    })
+  }
+
   ctx.effect(() => {
     let cancelled = false
-    const home = resolveHome()
-    const cfg = readConfig(home)
-    const ports = candidatePorts(cfg.port)
     // 防止看门狗与首次 ensure 同时拉起两个 sidecar（间隔内只允许一次 spawn）
     let lastSpawnAt = 0
 
     const ensure = async () => {
       for (const port of ports) {
-        if (await probe(port)) return
+        if (await probe(port)) { activePort = port; return }
         if (cancelled) return
       }
 

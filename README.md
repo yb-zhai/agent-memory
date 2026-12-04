@@ -845,6 +845,24 @@ node scripts/ingest-doc.mjs 合同扫描件.pdf --ocr --remember
 
 对应接口：`GET /report`。报告只读，不修改 `lastAccessAt` / `stability`。
 
+### 过程级 recall Hook
+
+Host 侧在 `agent/pre-step` 注册召回 Hook：每个模型 step 前，用最近 3 条消息（跳过本插件注入内容）
+做一次本地轻量召回，命中时追加一条带边界的 user 上下文，最多 420 字符：
+
+- 只走本地 `/recall-context`，不调 Hindsight、不调 LLM；
+- 同一 session + 同一段上下文不重复注入，也不重复请求；
+- 900ms 超时，失败直接跳过，不阻塞模型 step；
+- 可用 `memory-nebula.json` 关闭或调整：
+
+```json
+{
+  "recallHook": true,
+  "recallHookTopK": 3,
+  "recallHookBudget": 420
+}
+```
+
 ---
 
 ## 架构
