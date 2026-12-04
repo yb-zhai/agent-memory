@@ -80,6 +80,7 @@
     "ingest": "node scripts/ingest-doc.mjs",
     "setup:ocr": "node scripts/setup-ocr.mjs",
     "check:store": "node scripts/check-store-scale.mjs",
+    "check:act": "node scripts/check-act-retention.mjs",
     "check:mojibake": "node scripts/check-mojibake.mjs",
     "check:pinyin": "node scripts/check-pinyin.mjs"
   },
