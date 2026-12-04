@@ -1,0 +1,37 @@
+name: ACT Retention
+
+# 钉住 FSRS 实时衰减：R = exp(-Δt/S)、置顶永固、touchNode 反哺。
+# 纯 Node 内置模块，不需要 npm install。
+
+on:
+  pull_request:
+    paths:
+      - 'memory/dynamics.cjs'
+      - 'memory/recall.cjs'
+      - 'memory/store.cjs'
+      - 'scripts/check-act-retention.mjs'
+      - 'package.json'
+      - '.github/workflows/act-retention.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  act-retention:
+    name: FSRS decay regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run ACT retention test
+        run: npm run check:act
