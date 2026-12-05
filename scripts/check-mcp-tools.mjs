@@ -70,6 +70,7 @@ async function main() {
 
   const init = await rpc('initialize', {})
   ok(init.result?.serverInfo?.name === 'agent-memory', 'initialize 返回 serverInfo', init.result?.serverInfo?.version)
+  ok(typeof init.result?.instructions === 'string' && init.result.instructions.includes('recall'), 'initialize 返回 instructions', init.result?.instructions?.slice(0, 40))
 
   const list = await rpc('tools/list', {})
   const tools = (list.result?.tools || []).map((t) => t.name)
