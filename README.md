@@ -136,9 +136,9 @@
 | # | 发布物 | 当前版本 | 是什么 | 谁会关心 |
 |---|---|---|---|---|
 | 1 | **DSH 插件** `dsh-nebula-memory` | **2.9.1** | 完整产品：面板 + 四臂 + 可选 Hindsight | 用 DSH、想要面板的人 |
-| 2 | **npm 包** `nebula-memory-mcp` | **1.4.1**（已发布） | 纯 MCP 工具，供任何 MCP 客户端接入 | 用 Claude / Cursor / DSH 当 MCP 客户端的人 |
+| 2 | **npm 包** `nebula-memory-mcp` | **1.4.2**（已发布） | 纯 MCP 工具，供任何 MCP 客户端接入 | 用 Claude / Cursor / DSH 当 MCP 客户端的人 |
 | 3 | **MCP Registry 条目** | **1.5.0** | 目录发布记录（指向 npm 包） | MCP 客户端自动发现 |
-| 4 | **MCP 服务自报版本** | **1.4.1**（已发布） | 握手时返回给客户端的版本号 | 排障时看 |
+| 4 | **MCP 服务自报版本** | **1.4.2**（已发布） | 握手时返回给客户端的版本号 | 排障时看 |
 | 5 | [**WorkBuddy 版**](https://github.com/yb-zhai/nebula-workbuddy) `nebula-workbuddy-mcp` | **1.1.1**（已发布） | 同一套四臂引擎的 WorkBuddy 适配版，**另立项目维护** | 用 WorkBuddy 的人 |
 
 > ℹ️ 第 2 与第 4 条自 1.2.4 起已一致（都取自 `mcp-server.mjs` 的 VERSION），不再有「npm 和自报版本对不上」的历史问题。
@@ -627,7 +627,7 @@ MCP 只是把工具挂上去，**模型不会自动调用**。很多「装了没
 
 > 这段能直接粘进 `mcp.json`，但它依赖客户端消费 MCP `instructions`；客户端不消费时，仍然把下面的完整模板放进 System Prompt。
 >
-> `instructions` / `NEBULA_MCP_INSTRUCTIONS` 是当前源码新增能力；如果 `npx ...@latest` 拉到的 npm 版本尚未包含它，先按下面的完整模板手工放进 System Prompt，或等对应 npm 版本发布。
+> `instructions` / `NEBULA_MCP_INSTRUCTIONS` 从 npm `1.4.2` 起提供；旧版本请先按下面的完整模板手工放进 System Prompt，或升级到最新版。
 
 #### 即插即用模板（推荐）
 
