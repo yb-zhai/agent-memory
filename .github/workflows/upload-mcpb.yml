@@ -1,0 +1,28 @@
+name: Upload MCPB
+
+on:
+  push:
+    paths:
+      - 'release-assets/*.mcpb'
+      - '.github/workflows/upload-mcpb.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload .mcpb to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v2.9.1
+          gh release view "$tag" >/dev/null
+          for f in release-assets/*.mcpb; do
+            echo "Uploading $f"
+            gh release upload "$tag" "$f" --clobber
+          done
