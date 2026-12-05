@@ -136,9 +136,9 @@
 | # | 发布物 | 当前版本 | 是什么 | 谁会关心 |
 |---|---|---|---|---|
 | 1 | **DSH 插件** `dsh-nebula-memory` | **2.9.1** | 完整产品：面板 + 四臂 + 可选 Hindsight | 用 DSH、想要面板的人 |
-| 2 | **npm 包** `nebula-memory-mcp` | **1.4.2**（已发布） | 纯 MCP 工具，供任何 MCP 客户端接入 | 用 Claude / Cursor / DSH 当 MCP 客户端的人 |
+| 2 | **npm 包** `nebula-memory-mcp` | **1.4.3**（已发布） | 纯 MCP 工具，供任何 MCP 客户端接入 | 用 Claude / Cursor / DSH 当 MCP 客户端的人 |
 | 3 | **MCP Registry 条目** | **1.5.0** | 目录发布记录（指向 npm 包） | MCP 客户端自动发现 |
-| 4 | **MCP 服务自报版本** | **1.4.2**（已发布） | 握手时返回给客户端的版本号 | 排障时看 |
+| 4 | **MCP 服务自报版本** | **1.4.3**（已发布） | 握手时返回给客户端的版本号 | 排障时看 |
 | 5 | [**WorkBuddy 版**](https://github.com/yb-zhai/nebula-workbuddy) `nebula-workbuddy-mcp` | **1.1.1**（已发布） | 同一套四臂引擎的 WorkBuddy 适配版，**另立项目维护** | 用 WorkBuddy 的人 |
 
 > ℹ️ 第 2 与第 4 条自 1.2.4 起已一致（都取自 `mcp-server.mjs` 的 VERSION），不再有「npm 和自报版本对不上」的历史问题。
@@ -583,6 +583,8 @@ node server.js
 > 这段只负责启动 MCP 服务，**系统提示词不能写进 `mcpServers` 的对象里**，见下面的 Prompt 建议。
 
 包地址：[nebula-memory-mcp on npm](https://www.npmjs.com/package/nebula-memory-mcp) · 零依赖。
+
+> **不想手改 JSON？** `npx -y nebula-memory-mcp install` 会自动检测 Claude Desktop / Cursor / Windsurf / Cline 并写入配置（写入前备份）；Claude Desktop 也可用 `.mcpb` 单文件扩展，详见 [npm 包 README](https://www.npmjs.com/package/nebula-memory-mcp)。
 
 写一个 MCP Server，就同时接入了 **Claude、Cursor、ChatGPT、Grok、Gemini、Windsurf、Cline** 等所有支持 MCP 的主流 AI 客户端——**DSH 也能作为 MCP 客户端挂载它**——它们都能直接读写你的记忆。**MCP 入口当前只接本地四臂**（零依赖、零花费）；需要语义增强请用 DSH 插件面板，见[下文](#双引擎架构本地四臂-与-hindsight)。详见 [docs/MCP.md](https://github.com/yb-zhai/agent-memory/blob/main/docs/MCP.md) 或 [小白版快速上手](https://github.com/yb-zhai/agent-memory/blob/main/docs/%E5%BF%AB%E9%80%9F%E4%B8%8A%E6%89%8B.md)。
 
