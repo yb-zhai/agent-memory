@@ -11,7 +11,7 @@
  */
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, openSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, openSync, readFileSync, appendFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -131,6 +131,13 @@ export function apply(ctx) {
   const recallOn = cfg.recallHook !== false
   const contractOn = cfg.taskContract !== false
   const captureTimeout = Math.max(100, Math.min(5000, Number(cfg.taskContractCaptureTimeout) || 700))
+  const hookLogPath = path.join(home, 'memory-nebula-hook.log')
+  const hookLog = (event, data) => {
+    if (cfg.hookLog === false) return
+    try {
+      appendFileSync(hookLogPath, JSON.stringify({ time: new Date().toISOString(), event, ...data }) + '\n', 'utf8')
+    } catch { /* 日志失败不影响 Hook */ }
+  }
   const lastInjection = new Map()
   const pendingCaptures = new Map()
   const captureTasks = new Map()
@@ -177,17 +184,20 @@ export function apply(ctx) {
       const text = messageText(payload.message)
       if (!text) return
       const entry = { text, turn: payload.turn }
+      const started = Date.now()
+      let queued = false
       const task = (async () => {
         const port = await baseForHook()
-        if (!port) { queueCapture(sessionId, entry); return }
+        if (!port) { queueCapture(sessionId, entry); queued = true; return }
         try {
-          if (!(await saveCapture(port, sessionId, entry))) queueCapture(sessionId, entry)
-        } catch { queueCapture(sessionId, entry) }
+          if (!(await saveCapture(port, sessionId, entry))) { queueCapture(sessionId, entry); queued = true }
+        } catch { queueCapture(sessionId, entry); queued = true }
       })()
       // pre-step 会 await 这次写入，避免“先注入旧契约、下一步才看到新任务”。
       captureTasks.set(sessionId, task)
       task.finally(() => {
         if (captureTasks.get(sessionId) === task) captureTasks.delete(sessionId)
+        hookLog('capture', { sessionId, turn: payload.turn, ms: Date.now() - started, queued })
       })
       return task
     })
@@ -195,13 +205,24 @@ export function apply(ctx) {
 
   if (recallOn || contractOn) {
     ctx.on('agent/pre-step', async (payload, next) => {
+      const stepStarted = Date.now()
       const decision = await next()
       if (!decision || decision.kind !== 'enter' || payload.signal?.aborted) return decision
       const agent = payload.agent
       const sessionId = agent && agent.session && agent.session.header && agent.session.header.id
       if (!sessionId) return decision
+      let waitMs = 0
+      let contractMs = 0
+      let recallMs = 0
+      let contractVersion = 0
+      let injectedContract = false
+      let injectedRecall = false
       const pendingCapture = captureTasks.get(sessionId)
-      if (pendingCapture) await pendingCapture.catch(() => {})
+      if (pendingCapture) {
+        const waitStarted = Date.now()
+        await pendingCapture.catch(() => {})
+        waitMs = Date.now() - waitStarted
+      }
       const messages = [...decision.messages]
       let changed = false
       const port = await baseForHook()
@@ -209,16 +230,20 @@ export function apply(ctx) {
       if (contractOn && port) {
         try {
           await flushCaptures(port, sessionId)
+          const contractStarted = Date.now()
           const res = await fetch(`http://127.0.0.1:${port}/task-contract?sessionId=${encodeURIComponent(sessionId)}`, {
             signal: AbortSignal.timeout(500),
           })
+          contractMs = Date.now() - contractStarted
           if (res.ok) {
             const result = await res.json()
+            contractVersion = Number(result.contract && result.contract.version) || 0
             const budget = Math.max(180, Math.min(800, Number(cfg.taskContractBudget) || 360))
             const block = formatContract(result.contract, budget)
             if (block && !hasContractBlock(messages, result.contract.version)) {
               messages.push(hookMessage(block, 'contract'))
               changed = true
+              injectedContract = true
             }
           }
         } catch {
@@ -232,9 +257,11 @@ export function apply(ctx) {
           if (query.length >= 4 && lastInjection.get(sessionId)?.query !== query) {
             const topK = Math.max(1, Math.min(8, Number(cfg.recallHookTopK) || 3))
             const budget = Math.max(120, Math.min(1200, Number(cfg.recallHookBudget) || 420))
+            const recallStarted = Date.now()
             const res = await fetch(`http://127.0.0.1:${port}/recall-context?q=${encodeURIComponent(query)}&topK=${topK}&budgetChars=${budget}`, {
               signal: AbortSignal.timeout(900),
             })
+            recallMs = Date.now() - recallStarted
             if (res.ok) {
               const result = await res.json()
               const text = String(result.text || '').trim()
@@ -247,6 +274,7 @@ export function apply(ctx) {
                   text,
                 ))
                 changed = true
+                injectedRecall = true
               } else if (!text) {
                 lastInjection.set(sessionId, { query, text: '', fingerprint })
               }
@@ -257,6 +285,19 @@ export function apply(ctx) {
         }
       }
 
+      hookLog('pre-step', {
+        sessionId,
+        turn: payload.turn,
+        step: payload.step,
+        waitMs,
+        contractMs,
+        recallMs,
+        contractVersion,
+        injectedContract,
+        injectedRecall,
+        changed,
+        totalMs: Date.now() - stepStarted,
+      })
       return changed ? { ...decision, messages } : decision
     }, { prepend: true })
 

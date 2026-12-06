@@ -1006,6 +1006,14 @@ POST /task-contract  { "sessionId": "...", "text": "...", "turn": 1 }
 
 `taskContractCaptureTimeout` 是 `inbox/claimed` 写入契约的等待上限（毫秒，100–5000）；超过后 pre-step 会超时跳过，不阻塞模型。
 
+调用日志：
+
+- Host：`~/.dsh/memory-nebula-hook.log`，JSONL 记录 `capture` / `pre-step`，包含 `waitMs`（等 capture）、`contractMs`、`recallMs`、`totalMs`；
+- sidecar：`~/.dsh/memory-nebula.log` 里的 `[task-contract] GET/POST ... ms`；
+- 计数接口：`GET /task-contract/stats` 返回 get/post/errors/totalMs/lastMs。
+
+日志关闭：`"hookLog": false`（只关 Host JSONL，不影响 sidecar 请求日志）。
+
 规则抽取只保留带「必须/不要/不能/决定/采用/统一」等语义的句子；它适合做常驻兜底，不替代完整任务规划。
 
 ### Prompt Cache 与记忆召回：别让动态内容打碎前缀

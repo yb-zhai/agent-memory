@@ -249,6 +249,7 @@ export class MemoryNebulaServer {
     this.lastLocalCounts = { nodes: 0, edges: 0 }
     this.sentGraphRev = 0
     this.recentQueries = []
+    this.contractStats = { get: 0, post: 0, errors: 0, totalMs: 0, lastMs: 0 }
     // 旧全功能面板的数据兼容层：session 扫描 + Hindsight 额外字段。
     this.legacy = new LegacyStats({
       dshHome: process.env.DSH_HOME || path.join(os.homedir(), '.dsh'),
@@ -802,14 +803,28 @@ export class MemoryNebulaServer {
 
   /** GET /task-contract?sessionId=...；POST /task-contract {sessionId,text,turn}。 */
   async handleTaskContract(req, res, url) {
-    if (req.method === 'GET') {
-      const sessionId = String(url.searchParams.get('sessionId') || '').trim()
+    const started = Date.now()
+    const method = req.method
+    let sessionId = '-'
+    if (method === 'GET') this.contractStats.get += 1
+    else if (method === 'POST') this.contractStats.post += 1
+    else this.contractStats.errors += 1
+    res.once('finish', () => {
+      if (res.statusCode >= 400) this.contractStats.errors += 1
+      const ms = Date.now() - started
+      this.contractStats.lastMs = ms
+      this.contractStats.totalMs += ms
+      console.log(`[memory-nebula] [task-contract] ${method} session=${sessionId} status=${res.statusCode} ${ms}ms`)
+    })
+
+    if (method === 'GET') {
+      sessionId = String(url.searchParams.get('sessionId') || '').trim()
       if (!sessionId) { sendJson(res, 400, { ok: false, error: 'missing sessionId' }); return }
       const all = readContracts(this.cfg.dataDir)
       sendJson(res, 200, { ok: true, contract: all[sessionId] || null })
       return
     }
-    if (req.method === 'POST') {
+    if (method === 'POST') {
       let body = ''
       for await (const chunk of req) {
         body += chunk
@@ -817,7 +832,7 @@ export class MemoryNebulaServer {
       }
       let input
       try { input = JSON.parse(body || '{}') } catch { sendJson(res, 400, { ok: false, error: 'invalid json' }); return }
-      const sessionId = String(input.sessionId || '').trim()
+      sessionId = String(input.sessionId || '').trim()
       if (!sessionId) { sendJson(res, 400, { ok: false, error: 'missing sessionId' }); return }
       if (typeof input.text !== 'string' || !input.text.trim()) { sendJson(res, 400, { ok: false, error: 'missing text' }); return }
       try {
@@ -1075,6 +1090,10 @@ export class MemoryNebulaServer {
           })),
         })
       } catch (error) { sendJson(res, 500, { ok: false, error: error.message }) }
+      return
+    }
+    if (pathname === '/task-contract/stats') {
+      sendJson(res, 200, { ok: true, stats: this.contractStats })
       return
     }
     if (pathname === '/task-contract') { await this.handleTaskContract(req, res, url); return }
