@@ -6,6 +6,7 @@
 
 [![ACT Retention](https://github.com/yb-zhai/agent-memory/actions/workflows/act-retention.yml/badge.svg?branch=main)](https://github.com/yb-zhai/agent-memory/actions/workflows/act-retention.yml)
 [![Encoding Check](https://github.com/yb-zhai/agent-memory/actions/workflows/encoding-check.yml/badge.svg?branch=main)](https://github.com/yb-zhai/agent-memory/actions/workflows/encoding-check.yml)
+[![Bench Cache (offline)](https://github.com/yb-zhai/agent-memory/actions/workflows/bench-cache.yml/badge.svg?branch=main)](https://github.com/yb-zhai/agent-memory/actions/workflows/bench-cache.yml)
 [![license](https://img.shields.io/badge/license-MIT-green)](#许可)
 [![zero-dependency](https://img.shields.io/badge/dependencies-0-blue)](#)
 [![yb-zhai/agent-memory MCP server](https://glama.ai/mcp/servers/yb-zhai/agent-memory/badges/score.svg)](https://glama.ai/mcp/servers/yb-zhai/agent-memory)
