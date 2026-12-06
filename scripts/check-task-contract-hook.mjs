@@ -17,6 +17,7 @@ const contract = {
   version: 1,
   updatedAt: 1,
 }
+let liveContract = contract
 const originalFetch = globalThis.fetch
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url)
@@ -25,10 +26,15 @@ globalThis.fetch = async (url, init = {}) => {
   }
   if (u.includes('/task-contract')) {
     if ((init.method || 'GET').toUpperCase() === 'POST') {
-      posts.push(JSON.parse(init.body || '{}'))
-      return new Response(JSON.stringify({ ok: true, contract }), { status: 200, headers: { 'content-type': 'application/json' } })
+      const body = JSON.parse(init.body || '{}')
+      posts.push(body)
+      if (String(body.text || '').includes('RACE')) {
+        await new Promise((r) => setTimeout(r, 80))
+        liveContract = { ...contract, version: 2, currentTask: body.text }
+      }
+      return new Response(JSON.stringify({ ok: true, contract: liveContract }), { status: 200, headers: { 'content-type': 'application/json' } })
     }
-    return new Response(JSON.stringify({ ok: true, contract }), { status: 200, headers: { 'content-type': 'application/json' } })
+    return new Response(JSON.stringify({ ok: true, contract: liveContract }), { status: 200, headers: { 'content-type': 'application/json' } })
   }
   if (u.includes('/recall-context')) {
     return new Response(JSON.stringify({ ok: true, text: '' }), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -77,6 +83,13 @@ try {
   console.log('\n=== 4. 用户消息写入契约 ===')
   await captured({ agent, turn: 9, message: { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '以后都用 pnpm。' }] } })
   ok(posts.some((p) => p.sessionId === 'contract-hook-session' && p.text.includes('pnpm')), 'inbox/claimed 写入契约')
+
+  console.log('\n=== 5. pre-step 等待当前 capture，避免旧契约 ===')
+  const raceCapture = captured({ agent, turn: 10, message: { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'RACE 新任务：先写契约再注入' }] } })
+  const raceStep = await preStep({ agent, messages: baseMessages, signal: new AbortController().signal }, async () => ({ kind: 'enter', messages: baseMessages }))
+  const raceMsg = raceStep.messages.find((m) => m.source?.form === 'contract')
+  ok(raceMsg?.content?.[0]?.text.includes('RACE 新任务'), '首步就注入最新契约，不落后一轮')
+  await raceCapture
 } finally {
   globalThis.fetch = originalFetch
 }

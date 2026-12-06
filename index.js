@@ -132,6 +132,7 @@ export function apply(ctx) {
   const contractOn = cfg.taskContract !== false
   const lastInjection = new Map()
   const pendingCaptures = new Map()
+  const captureTasks = new Map()
   const queueCapture = (sessionId, entry) => {
     const list = pendingCaptures.get(sessionId) || []
     list.push(entry)
@@ -168,18 +169,26 @@ export function apply(ctx) {
   }
 
   if (contractOn) {
-    ctx.on('agent/inbox/claimed', async (payload) => {
+    ctx.on('agent/inbox/claimed', (payload) => {
       const sessionId = payload && payload.agent && payload.agent.session && payload.agent.session.header && payload.agent.session.header.id
       const source = payload && payload.message && payload.message.source && payload.message.source.kind
       if (!sessionId || (typeof source === 'string' && source.startsWith('plugin:'))) return
       const text = messageText(payload.message)
       if (!text) return
       const entry = { text, turn: payload.turn }
-      const port = await baseForHook()
-      if (!port) { queueCapture(sessionId, entry); return }
-      try {
-        if (!(await saveCapture(port, sessionId, entry))) queueCapture(sessionId, entry)
-      } catch { queueCapture(sessionId, entry) }
+      const task = (async () => {
+        const port = await baseForHook()
+        if (!port) { queueCapture(sessionId, entry); return }
+        try {
+          if (!(await saveCapture(port, sessionId, entry))) queueCapture(sessionId, entry)
+        } catch { queueCapture(sessionId, entry) }
+      })()
+      // pre-step 会 await 这次写入，避免“先注入旧契约、下一步才看到新任务”。
+      captureTasks.set(sessionId, task)
+      task.finally(() => {
+        if (captureTasks.get(sessionId) === task) captureTasks.delete(sessionId)
+      })
+      return task
     })
   }
 
@@ -190,6 +199,8 @@ export function apply(ctx) {
       const agent = payload.agent
       const sessionId = agent && agent.session && agent.session.header && agent.session.header.id
       if (!sessionId) return decision
+      const pendingCapture = captureTasks.get(sessionId)
+      if (pendingCapture) await pendingCapture.catch(() => {})
       const messages = [...decision.messages]
       let changed = false
       const port = await baseForHook()
@@ -253,6 +264,7 @@ export function apply(ctx) {
       if (sessionId) {
         lastInjection.delete(sessionId)
         pendingCaptures.delete(sessionId)
+        captureTasks.delete(sessionId)
       }
     })
   }
