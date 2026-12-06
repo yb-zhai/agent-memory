@@ -130,6 +130,7 @@ export function apply(ctx) {
   // 两者都只追加消息末尾，不碰静态前缀。
   const recallOn = cfg.recallHook !== false
   const contractOn = cfg.taskContract !== false
+  const captureTimeout = Math.max(100, Math.min(5000, Number(cfg.taskContractCaptureTimeout) || 700))
   const lastInjection = new Map()
   const pendingCaptures = new Map()
   const captureTasks = new Map()
@@ -144,7 +145,7 @@ export function apply(ctx) {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ sessionId, ...entry }),
-      signal: AbortSignal.timeout(700),
+      signal: AbortSignal.timeout(captureTimeout),
     })
     return res.ok
   }

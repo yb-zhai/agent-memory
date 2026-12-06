@@ -17,5 +17,6 @@
   "recallHookTopK": 3,
   "recallHookBudget": 420,
   "taskContract": true,
-  "taskContractBudget": 360
+  "taskContractBudget": 360,
+  "taskContractCaptureTimeout": 700
 }

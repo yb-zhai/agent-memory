@@ -999,9 +999,12 @@ POST /task-contract  { "sessionId": "...", "text": "...", "turn": 1 }
 ```json
 {
   "taskContract": true,
-  "taskContractBudget": 360
+  "taskContractBudget": 360,
+  "taskContractCaptureTimeout": 700
 }
 ```
+
+`taskContractCaptureTimeout` 是 `inbox/claimed` 写入契约的等待上限（毫秒，100–5000）；超过后 pre-step 会超时跳过，不阻塞模型。
 
 规则抽取只保留带「必须/不要/不能/决定/采用/统一」等语义的句子；它适合做常驻兜底，不替代完整任务规划。
 
