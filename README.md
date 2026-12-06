@@ -584,7 +584,7 @@ node server.js
 
 包地址：[nebula-memory-mcp on npm](https://www.npmjs.com/package/nebula-memory-mcp) · 零依赖。
 
-> **不想手改 JSON？** `npx -y nebula-memory-mcp install` 会自动检测 Claude Desktop / Cursor / Windsurf / Cline 并写入配置（写入前备份）；Claude Desktop 也可直接下载 [.mcpb 单文件扩展](https://github.com/yb-zhai/agent-memory/releases/download/v2.9.1/nebula-memory-mcp-1.4.3.mcpb) 双击安装。
+> **不想手改 JSON？** `npx -y nebula-memory-mcp install` 会自动检测 Claude Desktop / Cursor / Windsurf / Cline 并写入配置（写入前备份）；Claude Desktop 也可直接下载 [.mcpb 单文件扩展](https://github.com/yb-zhai/agent-memory/releases/download/v2.9.1/nebula-memory-mcp-1.4.3.mcpb) 双击安装（GitHub 直连慢时可试 [ghproxy 备用下载](https://ghproxy.net/https://github.com/yb-zhai/agent-memory/releases/download/v2.9.1/nebula-memory-mcp-1.4.3.mcpb)，第三方代理）。
 
 写一个 MCP Server，就同时接入了 **Claude、Cursor、ChatGPT、Grok、Gemini、Windsurf、Cline** 等所有支持 MCP 的主流 AI 客户端——**DSH 也能作为 MCP 客户端挂载它**——它们都能直接读写你的记忆。**MCP 入口当前只接本地四臂**（零依赖、零花费）；需要语义增强请用 DSH 插件面板，见[下文](#双引擎架构本地四臂-与-hindsight)。详见 [docs/MCP.md](https://github.com/yb-zhai/agent-memory/blob/main/docs/MCP.md) 或 [小白版快速上手](https://github.com/yb-zhai/agent-memory/blob/main/docs/%E5%BF%AB%E9%80%9F%E4%B8%8A%E6%89%8B.md)。
 
