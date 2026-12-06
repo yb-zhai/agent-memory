@@ -93,7 +93,8 @@ function hookMessage(text, form = 'recall') {
 function formatContract(contract, budget) {
   if (!contract) return ''
   const lines = [`${CONTRACT_MARKER} · v${Number(contract.version) || 0}】`]
-  if (contract.objective) lines.push(`目标：${contract.objective}`)
+  if (contract.objective) lines.push(`总目标：${contract.objective}`)
+  if (contract.currentTask && contract.currentTask !== contract.objective) lines.push(`当前任务：${contract.currentTask}`)
   if (contract.constraints && contract.constraints.length) {
     lines.push('硬约束：')
     for (const item of contract.constraints.slice(-4)) lines.push(`- ${item}`)
@@ -201,7 +202,7 @@ export function apply(ctx) {
           })
           if (res.ok) {
             const result = await res.json()
-            const budget = Math.max(160, Math.min(600, Number(cfg.taskContractBudget) || 320))
+            const budget = Math.max(180, Math.min(800, Number(cfg.taskContractBudget) || 360))
             const block = formatContract(result.contract, budget)
             if (block && !hasContractBlock(messages, result.contract.version)) {
               messages.push(hookMessage(block, 'contract'))

@@ -978,7 +978,9 @@ Host 侧在 `agent/pre-step` 注册召回 Hook：每个模型 step 前，用最�
 
 自动剪切/滑窗会丢掉早期约束。P0 在本地额外保存一份**任务契约**，让 Hook 每次检查它是否还在当前消息里：
 
-- `agent/inbox/claimed` 捕获用户消息，规则提取目标、硬约束、已定决策；
+- `agent/inbox/claimed` 捕获用户消息，规则提取目标、当前任务、硬约束、已定决策；
+- `objective` 是会话最初的大目标，不随后续消息覆盖；
+- `currentTask` 跟随新的任务描述更新，“继续/好/下一步”等短跟进不覆盖；
 - `agent/pre-step` 检查 surface 里是否已有当前版本的契约块；
 - 被滑窗剪掉就重新追加到消息末尾，仍在则不重复注入；
 - 契约不参与 ACT 衰减，不写入 `nodes.jsonl`，不调用 LLM。
@@ -995,7 +997,7 @@ POST /task-contract  { "sessionId": "...", "text": "...", "turn": 1 }
 ```json
 {
   "taskContract": true,
-  "taskContractBudget": 320
+  "taskContractBudget": 360
 }
 ```
 

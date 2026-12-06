@@ -11,6 +11,7 @@ const posts = []
 const contract = {
   sessionId: 'contract-hook-session',
   objective: '完成 P0 任务契约',
+  currentTask: '实现 P0.1 任务契约拆分',
   constraints: ['必须保持静态前缀不变'],
   decisions: ['决定把契约追加到末尾'],
   version: 1,
@@ -62,7 +63,8 @@ try {
   ok(!!contractMsg, '追加契约消息')
   ok(contractMsg?.content?.[0]?.text.includes('【任务契约 · 必须遵守'), '契约带明确标记')
   ok(contractMsg?.content?.[0]?.text.includes('必须保持静态前缀不变'), '注入硬约束')
-  ok(contractMsg?.content?.[0]?.text.length <= 320, '契约预算受控', String(contractMsg?.content?.[0]?.text.length))
+  ok(contractMsg?.content?.[0]?.text.includes('当前任务：实现 P0.1'), '注入 currentTask')
+  ok(contractMsg?.content?.[0]?.text.length <= 360, '契约预算受控', String(contractMsg?.content?.[0]?.text.length))
 
   console.log('\n=== 2. 已存在时不重复 ===')
   const second = await preStep({ agent, messages: first.messages, signal: new AbortController().signal }, async () => ({ kind: 'enter', messages: first.messages }))
