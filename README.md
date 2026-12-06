@@ -1018,6 +1018,8 @@ POST /task-contract  { "sessionId": "...", "text": "...", "turn": 1 }
 - `writeMs`：`POST /task-contract` 的实际写入时间；
 - `ms`：两段加上调度开销的总时间。
 
+探测走轻量 `GET /ping`（旧 sidecar 自动回退 `/healthz`），并在 2 秒内复用刚探活成功的端口；`/healthz` 会构建完整 state，不适合每次 Hook 调用。
+
 如果端口不可用，`writeMs=0` 且 `queued=true`。
 
 `waitMs` 的含义是 pre-step 等待当前 session 的 `inbox/claimed` 写入完成所花的时间：

@@ -48,7 +48,9 @@ function candidatePorts(configured) {
 
 async function probe(port, timeoutMs = 1200) {
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/healthz`, { signal: AbortSignal.timeout(timeoutMs) })
+    let res = await fetch(`http://127.0.0.1:${port}/ping`, { signal: AbortSignal.timeout(timeoutMs) })
+    // 兼容旧 sidecar：没有 /ping 时回退 /healthz。
+    if (res.status === 404) res = await fetch(`http://127.0.0.1:${port}/healthz`, { signal: AbortSignal.timeout(timeoutMs) })
     if (!res.ok) return false
     const json = await res.json()
     return json && json.service === 'dsh-nebula-memory'
@@ -123,6 +125,7 @@ export function apply(ctx) {
   const cfg = readConfig(home)
   const ports = candidatePorts(cfg.port)
   let activePort = null
+  let lastProbeAt = 0
 
   // 过程级 Hook：
   // 1) 任务契约常驻：用户消息进入 turn 时写入，pre-step 检查是否被滑窗剪掉；
@@ -171,8 +174,11 @@ export function apply(ctx) {
     // 首次由 ensure 预热，预热完成前 Hook 最多花 400ms，下一步再试。
     const port = activePort || ports[0]
     if (!port) return null
-    if (await probe(port, 400)) { activePort = port; return port }
+    // 2 秒内复用刚探活成功的端口；sidecar 真挂了由写入失败/队列兜底。
+    if (activePort && Date.now() - lastProbeAt < 2000) return activePort
+    if (await probe(port, 400)) { activePort = port; lastProbeAt = Date.now(); return port }
     activePort = null
+    lastProbeAt = 0
     return null
   }
 

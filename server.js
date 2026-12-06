@@ -1053,6 +1053,11 @@ export class MemoryNebulaServer {
 
     if (pathname === '/icon.svg') { this.serveIcon(res); return }
     if (pathname === '/' || pathname === '/index.html') { this.servePanel(res); return }
+    if (pathname === '/ping') {
+      // 轻量探活：不构建 full state，供 Host 的每次 capture/pre-step 探测。
+      sendJson(res, 200, { ok: true, ready: this.ready === true, service: SERVICE, version: VERSION })
+      return
+    }
     if (pathname === '/healthz') {
       sendJson(res, 200, await this.currentState())
       return
