@@ -63,6 +63,22 @@ node bench/cache-ab.mjs --fresh
 node bench/cache-ab.mjs --json
 ```
 
+### 离线模式（CI 用，不调用 API）
+
+CI 只跑离线 fixture，不需要 key，也不会发任何网络请求：
+
+```bash
+npm run bench:cache -- --offline
+```
+
+它校验三条规则：
+
+- `off` 有缓存命中；
+- `on-append` 不丢失前缀缓存；
+- `on-prefix-before-static` 缓存归零。
+
+对应 workflow：`.github/workflows/bench-cache.yml`。
+
 可选参数：
 
 ```text

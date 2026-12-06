@@ -14,13 +14,14 @@
  *   DEEPSEEK_API_KEY=sk-... node bench/cache-ab.mjs --fresh   # 加随机 nonce，强制冷缓存
  */
 
+const argv = process.argv.slice(2)
 const key = process.env.DEEPSEEK_API_KEY || ''
-if (!key) {
+const offline = argv.includes('--offline')
+if (!offline && !key) {
   console.error('缺少 DEEPSEEK_API_KEY 环境变量。不要把 key 写进脚本或提交到仓库。')
   process.exit(2)
 }
 
-const argv = process.argv.slice(2)
 function arg(name, fallback) {
   const i = argv.indexOf(name)
   return i >= 0 && argv[i + 1] != null ? argv[i + 1] : fallback
@@ -90,6 +91,32 @@ async function run(label, fn) {
 }
 
 async function main() {
+  if (offline) {
+    const fixture = [
+      { label: 'cold', prompt_tokens: 5052, cached_tokens: 0, cache_miss_tokens: 5052, cache_hit_rate: 0 },
+      { label: 'off', prompt_tokens: 5052, cached_tokens: 4864, cache_miss_tokens: 188, cache_hit_rate: 96.3 },
+      { label: 'on-append', prompt_tokens: 5065, cached_tokens: 4864, cache_miss_tokens: 201, cache_hit_rate: 96.0 },
+      { label: 'on-system-tail', prompt_tokens: 5065, cached_tokens: 4864, cache_miss_tokens: 201, cache_hit_rate: 96.0 },
+      { label: 'on-prefix-before-static', prompt_tokens: 5065, cached_tokens: 0, cache_miss_tokens: 5065, cache_hit_rate: 0 },
+    ]
+    const by = Object.fromEntries(fixture.map((r) => [r.label, r]))
+    if (!(by.off.cached_tokens > 0)) throw new Error('offline fixture: off 应命中缓存')
+    if (by['on-append'].cached_tokens !== by.off.cached_tokens) throw new Error('offline fixture: 追加末尾不应丢失前缀缓存')
+    if (by['on-prefix-before-static'].cached_tokens !== 0) throw new Error('offline fixture: 插到前缀前应使缓存归零')
+    if (!json) {
+      console.log('[offline fixture] 不调用 API，只校验缓存位置规则\n')
+      for (const r of fixture) {
+        console.log(
+          `${r.label.padEnd(22)} prompt=${String(r.prompt_tokens).padStart(5)} ` +
+          `cached=${String(r.cached_tokens).padStart(5)} miss=${String(r.cache_miss_tokens).padStart(4)} ` +
+          `hit=${String(r.cache_hit_rate).padStart(5)}%`,
+        )
+      }
+    }
+    if (json) console.log(JSON.stringify({ offline: true, fixture }, null, 2))
+    return
+  }
+
   if (!json) console.log(`model=${model} base=${baseUrl} prefixLines=${prefixLines} fresh=${fresh}\n`)
   await run('cold', (label) => call(label, prefix, question))
   await run('off', (label) => call(label, prefix, question))

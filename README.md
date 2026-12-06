@@ -1044,6 +1044,8 @@ Host 侧在 `agent/pre-step` 注册召回 Hook：每个模型 step 前，用最�
 > ```
 >
 > 脚本会连续打印 `cold` / `off` / `on-append` / `on-system-tail` / `on-prefix-before-static` 的 `cached_tokens`，重点看「追加末尾」是否保住前缀缓存、插到前缀前是否归零。
+>
+> CI 只跑离线 fixture，不调用 API：`npm run bench:cache -- --offline`。
 
 ---
 

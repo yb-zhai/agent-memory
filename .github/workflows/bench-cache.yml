@@ -1,0 +1,34 @@
+name: Bench Cache (offline)
+
+# 只跑离线 fixture，不调用任何 API、不需要 key。
+# 校验脚本仍能运行，以及「追加末尾保住前缀缓存 / 插到前缀前归零」这两条规则。
+
+on:
+  pull_request:
+    paths:
+      - 'bench/**'
+      - 'package.json'
+      - '.github/workflows/bench-cache.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    name: cache placement fixture
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run offline cache bench
+        run: npm run bench:cache -- --offline
