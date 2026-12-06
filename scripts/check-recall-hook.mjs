@@ -2,13 +2,14 @@
 /**
  * check-recall-hook.mjs —— 过程级 recall Hook 的单元回归。
  *
- * 不启动 DSH，只 mock ctx / fetch：
+ * 不启动 DSH，用本地 HTTP server 模拟 sidecar：
  *   1. pre-step 返回 enter 时追加一条明确标记的 user 消息
  *   2. 同一 session、同一段召回不重复注入
  *   3. 召回为空 / 非 enter / 查询太短时不注入
  *
  * 用法：node scripts/check-recall-hook.mjs
  */
+import http from 'node:http'
 import { apply } from '../index.js'
 
 const handlers = {}
@@ -17,18 +18,28 @@ const fakeCtx = {
   on: (event, fn) => { handlers[event] = fn },
 }
 
-const originalFetch = globalThis.fetch
 const calls = []
-globalThis.fetch = async (url) => {
-  if (String(url).includes('/healthz')) {
-    return new Response(JSON.stringify({ service: 'dsh-nebula-memory' }), { status: 200, headers: { 'content-type': 'application/json' } })
+const server = http.createServer((req, res) => {
+  const send = (status, payload) => {
+    const text = JSON.stringify(payload)
+    res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) })
+    res.end(text)
   }
-  if (String(url).includes('/recall-context')) {
-    calls.push(String(url))
-    return new Response(JSON.stringify({ ok: true, text: '部署脚本用 pnpm，不要用 npm。' }), { status: 200, headers: { 'content-type': 'application/json' } })
+  if (req.url.startsWith('/ping') || req.url.startsWith('/healthz')) { send(200, { service: 'dsh-nebula-memory' }); return }
+  if (req.url.startsWith('/task-contract')) { send(200, { ok: true, contract: null }); return }
+  if (req.url.startsWith('/recall-context')) {
+    calls.push(req.url)
+    send(200, { ok: true, text: '部署脚本用 pnpm，不要用 npm。' })
+    return
   }
-  return new Response('not found', { status: 404 })
-}
+  send(404, { ok: false })
+})
+await new Promise((resolve, reject) => {
+  server.once('error', reject)
+  server.listen(0, '127.0.0.1', resolve)
+})
+const oldPort = process.env.MEMORY_NEBULA_PORT
+process.env.MEMORY_NEBULA_PORT = String(server.address().port)
 
 let pass = 0
 let fail = 0
@@ -68,7 +79,10 @@ try {
   const short = await preStep({ agent, messages: [{ role: 'user', content: [{ type: 'text', text: '嗯' }] }], signal: new AbortController().signal }, async () => ({ kind: 'enter', messages: [] }))
   ok(short.messages.length === 0, '短查询不注入')
 } finally {
-  globalThis.fetch = originalFetch
+  if (oldPort == null) delete process.env.MEMORY_NEBULA_PORT
+  else process.env.MEMORY_NEBULA_PORT = oldPort
+  server.closeAllConnections?.()
+  await new Promise((resolve) => server.close(resolve))
 }
 
 console.log(`\n通过 ${pass} 项，失败 ${fail} 项`)

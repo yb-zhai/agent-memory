@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-/** P0 任务契约 Hook 的单元回归：不启动 DSH，mock ctx/fetch。 */
+/** P0 任务契约 Hook 的单元回归：不启动 DSH，用本地 HTTP server 模拟 sidecar。 */
+import http from 'node:http'
 import { apply } from '../index.js'
 
 const handlers = {}
@@ -18,29 +19,47 @@ const contract = {
   updatedAt: 1,
 }
 let liveContract = contract
-const originalFetch = globalThis.fetch
-globalThis.fetch = async (url, init = {}) => {
-  const u = String(url)
-  if (u.includes('/healthz')) {
-    return new Response(JSON.stringify({ service: 'dsh-nebula-memory' }), { status: 200, headers: { 'content-type': 'application/json' } })
+
+const server = http.createServer(async (req, res) => {
+  const chunks = []
+  for await (const chunk of req) chunks.push(chunk)
+  const raw = Buffer.concat(chunks).toString('utf8')
+  const send = (status, payload) => {
+    const text = JSON.stringify(payload)
+    res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) })
+    res.end(text)
   }
-  if (u.includes('/task-contract')) {
-    if ((init.method || 'GET').toUpperCase() === 'POST') {
-      const body = JSON.parse(init.body || '{}')
+  if (req.url.startsWith('/ping') || req.url.startsWith('/healthz')) {
+    send(200, { service: 'dsh-nebula-memory' })
+    return
+  }
+  if (req.url.startsWith('/task-contract')) {
+    if (req.method === 'POST') {
+      const body = JSON.parse(raw || '{}')
       posts.push(body)
       if (String(body.text || '').includes('RACE')) {
         await new Promise((r) => setTimeout(r, 80))
         liveContract = { ...contract, version: 2, currentTask: body.text }
       }
-      return new Response(JSON.stringify({ ok: true, contract: liveContract }), { status: 200, headers: { 'content-type': 'application/json' } })
+      send(200, { ok: true, contract: liveContract })
+      return
     }
-    return new Response(JSON.stringify({ ok: true, contract: liveContract }), { status: 200, headers: { 'content-type': 'application/json' } })
+    send(200, { ok: true, contract: liveContract })
+    return
   }
-  if (u.includes('/recall-context')) {
-    return new Response(JSON.stringify({ ok: true, text: '' }), { status: 200, headers: { 'content-type': 'application/json' } })
+  if (req.url.startsWith('/recall-context')) {
+    send(200, { ok: true, text: '' })
+    return
   }
-  return new Response('not found', { status: 404 })
-}
+  send(404, { ok: false })
+})
+await new Promise((resolve, reject) => {
+  server.once('error', reject)
+  server.listen(0, '127.0.0.1', resolve)
+})
+const port = server.address().port
+const oldPort = process.env.MEMORY_NEBULA_PORT
+process.env.MEMORY_NEBULA_PORT = String(port)
 
 let pass = 0
 let fail = 0
@@ -91,7 +110,10 @@ try {
   ok(raceMsg?.content?.[0]?.text.includes('RACE 新任务'), '首步就注入最新契约，不落后一轮')
   await raceCapture
 } finally {
-  globalThis.fetch = originalFetch
+  if (oldPort == null) delete process.env.MEMORY_NEBULA_PORT
+  else process.env.MEMORY_NEBULA_PORT = oldPort
+  server.closeAllConnections?.()
+  await new Promise((resolve) => server.close(resolve))
 }
 
 console.log(`\n通过 ${pass} 项，失败 ${fail} 项`)

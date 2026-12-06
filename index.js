@@ -12,6 +12,7 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, openSync, readFileSync, appendFileSync } from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -46,14 +47,54 @@ function candidatePorts(configured) {
   return [...new Set(ports.filter((p) => Number.isInteger(p) && p > 0 && p < 65536))]
 }
 
+const SIDECAR_AGENT = new http.Agent({
+  keepAlive: true,
+  maxSockets: 8,
+  maxFreeSockets: 4,
+  keepAliveMsecs: 30000,
+  timeout: 5000,
+})
+
+/** 走 keep-alive Agent 的 sidecar JSON 请求；避免每次空闲后重新付 TCP 建连成本。 */
+function sidecarRequest(port, pathname, opts = {}) {
+  const { method = 'GET', body = null, timeoutMs = 1200 } = opts
+  return new Promise((resolve, reject) => {
+    const payload = body == null ? null : Buffer.from(String(body))
+    const headers = { accept: 'application/json' }
+    if (payload) {
+      headers['content-type'] = 'application/json'
+      headers['content-length'] = payload.length
+    }
+    const req = http.request({
+      host: '127.0.0.1',
+      port,
+      path: pathname,
+      method,
+      agent: SIDECAR_AGENT,
+      headers,
+    }, (res) => {
+      const chunks = []
+      res.on('data', (chunk) => chunks.push(chunk))
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8')
+        let json = null
+        try { json = JSON.parse(text) } catch { /* 非 JSON 响应 */ }
+        resolve({ status: res.statusCode, ok: res.statusCode >= 200 && res.statusCode < 300, text, json })
+      })
+    })
+    req.setTimeout(timeoutMs, () => req.destroy(new Error(`sidecar timeout ${timeoutMs}ms`)))
+    req.on('error', reject)
+    if (payload) req.write(payload)
+    req.end()
+  })
+}
+
 async function probe(port, timeoutMs = 1200) {
   try {
-    let res = await fetch(`http://127.0.0.1:${port}/ping`, { signal: AbortSignal.timeout(timeoutMs) })
+    let res = await sidecarRequest(port, '/ping', { timeoutMs })
     // 兼容旧 sidecar：没有 /ping 时回退 /healthz。
-    if (res.status === 404) res = await fetch(`http://127.0.0.1:${port}/healthz`, { signal: AbortSignal.timeout(timeoutMs) })
-    if (!res.ok) return false
-    const json = await res.json()
-    return json && json.service === 'dsh-nebula-memory'
+    if (res.status === 404) res = await sidecarRequest(port, '/healthz', { timeoutMs })
+    return res.ok && res.json && res.json.service === 'dsh-nebula-memory'
   } catch {
     return false
   }
@@ -150,11 +191,10 @@ export function apply(ctx) {
     pendingCaptures.set(sessionId, list)
   }
   const saveCapture = async (port, sessionId, entry) => {
-    const res = await fetch(`http://127.0.0.1:${port}/task-contract`, {
+    const res = await sidecarRequest(port, '/task-contract', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ sessionId, ...entry }),
-      signal: AbortSignal.timeout(captureTimeout),
+      timeoutMs: captureTimeout,
     })
     if (!res.ok) activePort = null
     return res.ok
@@ -178,6 +218,17 @@ export function apply(ctx) {
     if (await probe(port, 400)) { activePort = port; return port }
     return null
   }
+
+  let keepAliveTimer = null
+  const startKeepAlive = () => {
+    if (keepAliveTimer || (!contractOn && !recallOn)) return
+    keepAliveTimer = setInterval(() => {
+      if (!activePort) return
+      sidecarRequest(activePort, '/ping', { timeoutMs: 1000 }).catch(() => { activePort = null })
+    }, 3000)
+    keepAliveTimer.unref?.()
+  }
+  startKeepAlive()
 
   if (contractOn) {
     ctx.on('agent/inbox/claimed', (payload) => {
@@ -241,12 +292,10 @@ export function apply(ctx) {
         try {
           await flushCaptures(port, sessionId)
           const contractStarted = Date.now()
-          const res = await fetch(`http://127.0.0.1:${port}/task-contract?sessionId=${encodeURIComponent(sessionId)}`, {
-            signal: AbortSignal.timeout(500),
-          })
+          const res = await sidecarRequest(port, `/task-contract?sessionId=${encodeURIComponent(sessionId)}`, { timeoutMs: 500 })
           contractMs = Date.now() - contractStarted
           if (res.ok) {
-            const result = await res.json()
+            const result = res.json
             contractVersion = Number(result.contract && result.contract.version) || 0
             const budget = Math.max(180, Math.min(800, Number(cfg.taskContractBudget) || 360))
             const block = formatContract(result.contract, budget)
@@ -268,12 +317,10 @@ export function apply(ctx) {
             const topK = Math.max(1, Math.min(8, Number(cfg.recallHookTopK) || 3))
             const budget = Math.max(120, Math.min(1200, Number(cfg.recallHookBudget) || 420))
             const recallStarted = Date.now()
-            const res = await fetch(`http://127.0.0.1:${port}/recall-context?q=${encodeURIComponent(query)}&topK=${topK}&budgetChars=${budget}`, {
-              signal: AbortSignal.timeout(900),
-            })
+            const res = await sidecarRequest(port, `/recall-context?q=${encodeURIComponent(query)}&topK=${topK}&budgetChars=${budget}`, { timeoutMs: 900 })
             recallMs = Date.now() - recallStarted
             if (res.ok) {
-              const result = await res.json()
+              const result = res.json
               const text = String(result.text || '').trim()
               const fingerprint = query + '\n' + text
               if (text && lastInjection.get(sessionId)?.fingerprint !== fingerprint) {

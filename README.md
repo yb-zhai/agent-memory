@@ -1018,7 +1018,7 @@ POST /task-contract  { "sessionId": "...", "text": "...", "turn": 1 }
 - `writeMs`：`POST /task-contract` 的实际写入时间；
 - `ms`：两段加上调度开销的总时间。
 
-探测走轻量 `GET /ping`（旧 sidecar 自动回退 `/healthz`）；`activePort` 由启动预热探活后，后续 capture 直接复用，不再每次探测。写入失败会重置端口，下次重新探活。`/healthz` 会构建完整 state，不适合每次 Hook 调用。
+探测走轻量 `GET /ping`（旧 sidecar 自动回退 `/healthz`）；`activePort` 由启动预热探活后直接复用，不再每次探测。sidecar 请求统一走 `node:http` 的 `keepAlive` Agent，并每 3 秒 `/ping` 保活，避免空闲后重新付 TCP 建连成本；写入失败会重置端口，下次重新探活。`/healthz` 会构建完整 state，不适合每次 Hook 调用。
 
 如果端口不可用，`writeMs=0` 且 `queued=true`。
 
