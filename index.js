@@ -185,19 +185,26 @@ export function apply(ctx) {
       if (!text) return
       const entry = { text, turn: payload.turn }
       const started = Date.now()
+      let probeMs = 0
+      let writeMs = 0
       let queued = false
       const task = (async () => {
+        const probeStarted = Date.now()
         const port = await baseForHook()
+        probeMs = Date.now() - probeStarted
         if (!port) { queueCapture(sessionId, entry); queued = true; return }
         try {
-          if (!(await saveCapture(port, sessionId, entry))) { queueCapture(sessionId, entry); queued = true }
+          const writeStarted = Date.now()
+          const ok = await saveCapture(port, sessionId, entry)
+          writeMs = Date.now() - writeStarted
+          if (!ok) { queueCapture(sessionId, entry); queued = true }
         } catch { queueCapture(sessionId, entry); queued = true }
       })()
       // pre-step 会 await 这次写入，避免“先注入旧契约、下一步才看到新任务”。
       captureTasks.set(sessionId, task)
       task.finally(() => {
         if (captureTasks.get(sessionId) === task) captureTasks.delete(sessionId)
-        hookLog('capture', { sessionId, turn: payload.turn, ms: Date.now() - started, queued })
+        hookLog('capture', { sessionId, turn: payload.turn, ms: Date.now() - started, probeMs, writeMs, queued })
       })
       return task
     })

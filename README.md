@@ -1008,9 +1008,17 @@ POST /task-contract  { "sessionId": "...", "text": "...", "turn": 1 }
 
 调用日志：
 
-- Host：`~/.dsh/memory-nebula-hook.log`，JSONL 记录 `capture` / `pre-step`，包含 `waitMs`（等 capture）、`contractMs`、`recallMs`、`totalMs`；
+- Host：`~/.dsh/memory-nebula-hook.log`，JSONL 记录 `capture` / `pre-step`，包含 `probeMs`（端口探测）、`writeMs`（POST 写入）、`waitMs`（等 capture）、`contractMs`、`recallMs`、`totalMs`；
 - sidecar：`~/.dsh/memory-nebula.log` 里的 `[task-contract] GET/POST ... ms`；
 - 计数接口：`GET /task-contract/stats` 返回 get/post/errors/totalMs/lastMs。
+
+`capture` 日志把总耗时拆成两段：
+
+- `probeMs`：`baseForHook()` 探测 sidecar 端口的时间；
+- `writeMs`：`POST /task-contract` 的实际写入时间；
+- `ms`：两段加上调度开销的总时间。
+
+如果端口不可用，`writeMs=0` 且 `queued=true`。
 
 `waitMs` 的含义是 pre-step 等待当前 session 的 `inbox/claimed` 写入完成所花的时间：
 
@@ -1023,6 +1031,12 @@ POST /task-contract  { "sessionId": "...", "text": "...", "turn": 1 }
 ```json
 {"event":"capture","sessionId":"...","turn":1339,"ms":281,"queued":false}
 {"event":"pre-step","sessionId":"...","turn":1339,"step":1,"waitMs":0,"contractMs":1,"recallMs":126,"contractVersion":14,"injectedContract":true,"injectedRecall":true,"changed":true,"totalMs":411}
+```
+
+上面是旧格式的 capture；新版本会多出 `probeMs` / `writeMs`，字段示意（非真实某轮数据）：
+
+```json
+{"event":"capture","sessionId":"...","turn":1,"ms":174,"probeMs":131,"writeMs":2,"queued":false}
 ```
 
 上例 capture 用了 281ms，但 pre-step 启动时已经写完，所以 `waitMs=0`；单测里人为延迟 80ms 时，日志会看到 `waitMs≈87`。
