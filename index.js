@@ -125,7 +125,6 @@ export function apply(ctx) {
   const cfg = readConfig(home)
   const ports = candidatePorts(cfg.port)
   let activePort = null
-  let lastProbeAt = 0
 
   // 过程级 Hook：
   // 1) 任务契约常驻：用户消息进入 turn 时写入，pre-step 检查是否被滑窗剪掉；
@@ -157,6 +156,7 @@ export function apply(ctx) {
       body: JSON.stringify({ sessionId, ...entry }),
       signal: AbortSignal.timeout(captureTimeout),
     })
+    if (!res.ok) activePort = null
     return res.ok
   }
   const flushCaptures = async (port, sessionId) => {
@@ -171,14 +171,11 @@ export function apply(ctx) {
   }
   const baseForHook = async () => {
     // 不在 pre-step 里遍历全部候选端口（最坏会卡十几秒）；只探当前/首选端口。
-    // 首次由 ensure 预热，预热完成前 Hook 最多花 400ms，下一步再试。
     const port = activePort || ports[0]
     if (!port) return null
-    // 2 秒内复用刚探活成功的端口；sidecar 真挂了由写入失败/队列兜底。
-    if (activePort && Date.now() - lastProbeAt < 2000) return activePort
-    if (await probe(port, 400)) { activePort = port; lastProbeAt = Date.now(); return port }
-    activePort = null
-    lastProbeAt = 0
+    // activePort 已由 ensure 探活成功：后续 capture 直接复用，失败时再重置重探。
+    if (activePort) return activePort
+    if (await probe(port, 400)) { activePort = port; return port }
     return null
   }
 
@@ -204,7 +201,7 @@ export function apply(ctx) {
           const ok = await saveCapture(port, sessionId, entry)
           writeMs = Date.now() - writeStarted
           if (!ok) { queueCapture(sessionId, entry); queued = true }
-        } catch { queueCapture(sessionId, entry); queued = true }
+        } catch { activePort = null; queueCapture(sessionId, entry); queued = true }
       })()
       // pre-step 会 await 这次写入，避免“先注入旧契约、下一步才看到新任务”。
       captureTasks.set(sessionId, task)
