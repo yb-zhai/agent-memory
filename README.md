@@ -10,6 +10,7 @@
 [![license](https://img.shields.io/badge/license-MIT-green)](#许可)
 [![zero-dependency](https://img.shields.io/badge/dependencies-0-blue)](#)
 [![yb-zhai/agent-memory MCP server](https://glama.ai/mcp/servers/yb-zhai/agent-memory/badges/score.svg)](https://glama.ai/mcp/servers/yb-zhai/agent-memory)
+[![Agent 调优抄作业模板](https://img.shields.io/badge/Agent%20调优-抄作业模板-orange)](docs/Agent%E8%B0%83%E4%BC%98-%E6%8A%84%E4%BD%9C%E4%B8%9A%E6%A8%A1%E6%9D%BF.md)
 
 > **🚀 小白想直接用？看 [快速上手（保姆级教程）](https://github.com/yb-zhai/agent-memory/blob/main/docs/%E5%BF%AB%E9%80%9F%E4%B8%8A%E6%89%8B.md)** —— 不写代码，跟着做就能用上。
 >
