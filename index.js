@@ -57,7 +57,7 @@ const SIDECAR_AGENT = new http.Agent({
 
 /** 走 keep-alive Agent 的 sidecar JSON 请求；避免每次空闲后重新付 TCP 建连成本。 */
 function sidecarRequest(port, pathname, opts = {}) {
-  const { method = 'GET', body = null, timeoutMs = 1200 } = opts
+  const { method = 'GET', body = null, timeoutMs = 1200, onSocket = null } = opts
   return new Promise((resolve, reject) => {
     const payload = body == null ? null : Buffer.from(String(body))
     const headers = { accept: 'application/json' }
@@ -82,6 +82,7 @@ function sidecarRequest(port, pathname, opts = {}) {
         resolve({ status: res.statusCode, ok: res.statusCode >= 200 && res.statusCode < 300, text, json })
       })
     })
+    if (onSocket) req.once('socket', () => onSocket())
     req.setTimeout(timeoutMs, () => req.destroy(new Error(`sidecar timeout ${timeoutMs}ms`)))
     req.on('error', reject)
     if (payload) req.write(payload)
@@ -190,11 +191,13 @@ export function apply(ctx) {
     if (list.length > 8) list.splice(0, list.length - 8)
     pendingCaptures.set(sessionId, list)
   }
-  const saveCapture = async (port, sessionId, entry) => {
+  const saveCapture = async (port, sessionId, entry, timings = null) => {
+    const requestStarted = Date.now()
     const res = await sidecarRequest(port, '/task-contract', {
       method: 'POST',
       body: JSON.stringify({ sessionId, ...entry }),
       timeoutMs: captureTimeout,
+      onSocket: timings ? () => { timings.socketMs = Date.now() - requestStarted } : null,
     })
     if (!res.ok) activePort = null
     return res.ok
@@ -239,18 +242,25 @@ export function apply(ctx) {
       if (!text) return
       const entry = { text, turn: payload.turn }
       const started = Date.now()
+      let loopMs = 0
       let probeMs = 0
+      let socketMs = 0
       let writeMs = 0
       let queued = false
       const task = (async () => {
+        const loopStarted = Date.now()
+        await new Promise((resolve) => setImmediate(resolve))
+        loopMs = Date.now() - loopStarted
         const probeStarted = Date.now()
         const port = await baseForHook()
         probeMs = Date.now() - probeStarted
         if (!port) { queueCapture(sessionId, entry); queued = true; return }
         try {
+          const timings = {}
           const writeStarted = Date.now()
-          const ok = await saveCapture(port, sessionId, entry)
+          const ok = await saveCapture(port, sessionId, entry, timings)
           writeMs = Date.now() - writeStarted
+          socketMs = timings.socketMs || 0
           if (!ok) { queueCapture(sessionId, entry); queued = true }
         } catch { activePort = null; queueCapture(sessionId, entry); queued = true }
       })()
@@ -258,7 +268,7 @@ export function apply(ctx) {
       captureTasks.set(sessionId, task)
       task.finally(() => {
         if (captureTasks.get(sessionId) === task) captureTasks.delete(sessionId)
-        hookLog('capture', { sessionId, turn: payload.turn, ms: Date.now() - started, probeMs, writeMs, queued })
+        hookLog('capture', { sessionId, turn: payload.turn, ms: Date.now() - started, loopMs, probeMs, socketMs, writeMs, queued })
       })
       return task
     })

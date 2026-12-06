@@ -1014,9 +1014,13 @@ POST /task-contract  { "sessionId": "...", "text": "...", "turn": 1 }
 
 `capture` 日志把总耗时拆成两段：
 
+- `loopMs`：capture 启动后一次 `setImmediate` 的延迟，判断主线程是否被占；
 - `probeMs`：`baseForHook()` 探测 sidecar 端口的时间；
+- `socketMs`：POST 请求拿到 socket 的时间；
 - `writeMs`：`POST /task-contract` 的实际写入时间；
 - `ms`：两段加上调度开销的总时间。
+
+如果 `writeMs` 大但 `socketMs` 小，说明连接已建立，延迟在响应回调/主线程调度；如果 `socketMs` 也大，才是建连或事件循环在 socket 分配前就卡住。
 
 探测走轻量 `GET /ping`（旧 sidecar 自动回退 `/healthz`）；`activePort` 由启动预热探活后直接复用，不再每次探测。sidecar 请求统一走 `node:http` 的 `keepAlive` Agent，并每 3 秒 `/ping` 保活，避免空闲后重新付 TCP 建连成本；写入失败会重置端口，下次重新探活。`/healthz` 会构建完整 state，不适合每次 Hook 调用。
 
