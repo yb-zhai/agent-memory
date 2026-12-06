@@ -1012,6 +1012,21 @@ POST /task-contract  { "sessionId": "...", "text": "...", "turn": 1 }
 - sidecar：`~/.dsh/memory-nebula.log` 里的 `[task-contract] GET/POST ... ms`；
 - 计数接口：`GET /task-contract/stats` 返回 get/post/errors/totalMs/lastMs。
 
+`waitMs` 的含义是 pre-step 等待当前 session 的 `inbox/claimed` 写入完成所花的时间：
+
+- capture 已经先完成时，通常为 **0**；
+- pre-step 正好撞上写入时，会出现非 0 值；
+- POST 写入本身的上限由 `taskContractCaptureTimeout` 控制（默认 700ms）。
+
+典型日志：
+
+```json
+{"event":"capture","sessionId":"...","turn":1339,"ms":281,"queued":false}
+{"event":"pre-step","sessionId":"...","turn":1339,"step":1,"waitMs":0,"contractMs":1,"recallMs":126,"contractVersion":14,"injectedContract":true,"injectedRecall":true,"changed":true,"totalMs":411}
+```
+
+上例 capture 用了 281ms，但 pre-step 启动时已经写完，所以 `waitMs=0`；单测里人为延迟 80ms 时，日志会看到 `waitMs≈87`。
+
 日志关闭：`"hookLog": false`（只关 Host JSONL，不影响 sidecar 请求日志）。
 
 规则抽取只保留带「必须/不要/不能/决定/采用/统一」等语义的句子；它适合做常驻兜底，不替代完整任务规划。
