@@ -1454,8 +1454,10 @@ class NebulaMemory {
       if (lexical <= 0) continue;
 
       const ageDays = Math.max(0, (now - num(node.lastAccessAt, node.ts)) / DAY_MS);
-      // importance 满值（≥1.0）= 置顶/永久事实，decay 恒为 1，不受时间衰减（与 dynamics.retention 同口径）
-      const decay = clamp01(node.importance) >= 1 ? 1 : Math.exp((-w.decay * ageDays) / halfLife);
+      // FSRS：R = exp(-Δt/S)，S 缺失时回落到 halfLifeDays（兼容旧库）。
+      // importance 满值（≥1.0）= 置顶/永久事实，retention 恒为 1。
+      const retention = dynamics.retention(node, now, halfLife);
+      const decay = w.decay === 1 ? retention : Math.pow(retention, w.decay);
       const impFactor = 0.5 + w.importance * clamp01(node.importance);
       const graphFactor = 1 + w.graph * Math.min(this.opts.graphBonusCap, this._neighborWeight(id, cand) * this.opts.graphBonusScale);
       const dormantFactor = node.dormant ? this.opts.dormantPenalty : 1;

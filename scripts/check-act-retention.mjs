@@ -12,12 +12,15 @@
  * 用法：node scripts/check-act-retention.mjs
  */
 import path from 'node:path'
+import fs from 'node:fs'
+import os from 'node:os'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(import.meta.url)
 const dyn = require(path.join(ROOT, 'memory', 'dynamics.cjs'))
+const { NebulaMemory } = require(path.join(ROOT, 'memory', 'store.cjs'))
 
 const DAY = 86400000
 const now = Date.now()
@@ -65,6 +68,33 @@ ok(n.lastAccessAt === now, 'lastAccessAt 更新为 now')
 ok(n.access === 1, 'access +1', String(n.access))
 ok(n.stability > beforeS, 'stability 提高', `${beforeS} → ${n.stability}`)
 ok(near(touched.retention, Math.exp(-3), 1e-4), 'touch 前 R 为 e^-3（30/10 天）', touched.retention.toFixed(6))
+
+console.log('\n=== 6. recall() 排序接入 FSRS ===')
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-act-recall-'))
+const recallMem = new NebulaMemory({ dir, log: () => {} })
+try {
+  await recallMem.init()
+  const old = await recallMem.remember({ text: '缓存 策略 旧记忆 甲', kind: 'fact', importance: 0.5, stability: 1 })
+  const fresh = await recallMem.remember({ text: '缓存 策略 新记忆 乙', kind: 'fact', importance: 0.5, stability: 90 })
+  const pinned = await recallMem.remember({ text: '缓存 策略 永固记忆 丙', kind: 'fact', importance: 1, stability: 0.05 })
+  const oldNode = recallMem.nodes.get(old.id)
+  const freshNode = recallMem.nodes.get(fresh.id)
+  const pinnedNode = recallMem.nodes.get(pinned.id)
+  oldNode.lastAccessAt = now - 90 * DAY
+  oldNode.ts = oldNode.lastAccessAt
+  freshNode.lastAccessAt = now
+  pinnedNode.lastAccessAt = now - 3650 * DAY
+  pinnedNode.ts = pinnedNode.lastAccessAt
+  const hits = await recallMem.recall('缓存 策略', { limit: 3, minScore: 0, debug: true })
+  const byId = new Map(hits.map((h) => [h.id, h]))
+  ok(byId.has(fresh.id) && byId.has(old.id), '旧/新记忆都进入召回')
+  ok(byId.get(fresh.id).score > byId.get(old.id).score, '高 stability 新记忆排在旧记忆前', `${byId.get(fresh.id).score} > ${byId.get(old.id).score}`)
+  ok(byId.get(pinned.id).score > byId.get(old.id).score, 'importance=1 永固记忆不受十年衰减', `${byId.get(pinned.id).score} > ${byId.get(old.id).score}`)
+  ok(byId.get(old.id).parts.decay < 0.001, '旧记忆 decay 接近 0', String(byId.get(old.id).parts.decay))
+} finally {
+  await recallMem.close().catch(() => {})
+  fs.rmSync(dir, { recursive: true, force: true })
+}
 
 console.log(`\n通过 ${pass} 项，失败 ${fail} 项`)
 process.exit(fail ? 1 : 0)

@@ -405,8 +405,10 @@ const context = await memory.recall('老板喝什么？')   // → 命中「冰�
 > Sleep Cycle 只是把长期不用的垃圾从磁盘/内存里休眠掉。
 
 实现位置：`memory/dynamics.cjs` 的 `retention()` / `touchNode()` 负责 FSRS 曲线与访问记账，
-`memory/recall.cjs` 的激活臂用 `importance × retention` 计算权重，
-`memory/store.cjs` 的 `recallFragments()` 命中后调用 `touchNode`，三者是同一条链路。
+`memory/recall.cjs` 的激活臂用 `importance × retention` 计算权重；
+`memory/store.cjs` 的 **`recall()` 的 hybrid 排序和 `recallFragments()`** 都读取同一个 `retention()`，
+节点缺少 `stability` 时回落到 `halfLifeDays`（兼容旧库），`importance=1` 的置顶记忆 R 恒为 1。
+命中后调用 `touchNode()`，三者是同一条链路。
 
 人脑睡觉时清垃圾，本地库也可以 —— 但**只用规则，不调模型**（0 token）：
 
