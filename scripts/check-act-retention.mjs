@@ -96,5 +96,10 @@ try {
   fs.rmSync(dir, { recursive: true, force: true })
 }
 
+console.log('\n=== 7. 缺 stability 的旧节点 touch 回落 ===')
+const legacy = { ts: now - 30 * DAY, lastAccessAt: now - 30 * DAY, importance: 0.5, access: 0 }
+const legacyTouch = dyn.touchNode({ opts: { halfLifeDays: 30 }, _queuePersist: () => {} }, legacy, { now, persist: false })
+ok(legacyTouch.stability > 30, '旧节点 touch 后 S 从 halfLifeDays 起算', String(legacyTouch.stability))
+
 console.log(`\n通过 ${pass} 项，失败 ${fail} 项`)
 process.exit(fail ? 1 : 0)

@@ -77,5 +77,10 @@ const untouched = n('g', '只有创建时间', { lastAccessAt: old, access: 0 })
 const r3 = buildHealthReport({ nodes: new Map([['g', untouched]]), edgeMap: new Map() }, { now })
 ok(r3.activity.neverAccessed === 1, 'lastAccessAt 等于 ts 算从未访问', String(r3.activity.neverAccessed))
 
+console.log('\n=== 7. 缺 stability 的旧节点 ===')
+const legacyNoS = { id: 'h', text: '旧节点', kind: 'fact', ts: now - 30 * DAY, lastAccessAt: now - 30 * DAY, importance: 0.5, access: 0 }
+const r4 = buildHealthReport({ nodes: new Map([['h', legacyNoS]]), edgeMap: new Map(), opts: { halfLifeDays: 30 } }, { now })
+ok(Math.abs(r4.retention.avg - Math.exp(-1)) < 1e-3, '报告用 halfLifeDays 回落，不是 1 天', String(r4.retention.avg))
+
 console.log(`\n通过 ${pass} 项，失败 ${fail} 项`)
 process.exit(fail ? 1 : 0)

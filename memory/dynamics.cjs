@@ -145,8 +145,8 @@ function isValidEdgeKind(kind) {
 function touchNode(mem, node, opts = {}) {
   if (!node) return { retention: 0, stability: 1 };
   const now = num(opts.now, Date.now());
-  const r = retention(node, now);
-  const s = stabilityOf(node);
+  const r = retention(node, now, num(mem && mem.opts && mem.opts.halfLifeDays, 30));
+  const s = stabilityOf(node, num(mem && mem.opts && mem.opts.halfLifeDays, 30));
   node.stability = round(clamp(s * (1 + 1.5 * (1 - r)), 0.05, 3650), 4);
   node.lastAccessAt = now;
   node.access = num(node.access, 0) + 1;
