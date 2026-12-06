@@ -2294,7 +2294,7 @@ class NebulaMemory {
       createdAt: Number.isFinite(raw.createdAt) ? Number(raw.createdAt) : ts,
       // v2 分层 / 动力学状态（旧数据缺字段时按 kind 推断，平滑升级）
       layer: dynamics.layerOf(kind, raw.layer),
-      stability: clamp(num(raw.stability, 1), 0.05, 3650),
+      stability: clamp(num(raw.stability, this._defaultStability()), 0.05, 3650),
       archived: !!raw.archived,
       archivedAt: Number.isFinite(raw.archivedAt) ? Number(raw.archivedAt) : 0,
       act: clamp01(num(raw.act, 0)),
@@ -2302,6 +2302,10 @@ class NebulaMemory {
       deleted: false,
       _tf: null,
     };
+  }
+
+  _defaultStability() {
+    return clamp(num(this.opts && this.opts.halfLifeDays, 30), 0.05, 3650);
   }
 
   _loadIndexSnapshotMeta() {
@@ -2476,7 +2480,7 @@ class NebulaMemory {
         dormant: !!rec[9],
         createdAt: num(rec[10], 0),
         layer: dynamics.layerOf(kind, rec[11]),
-        stability: clamp(num(rec[12], 1), 0.05, 3650),
+        stability: clamp(num(rec[12], this._defaultStability()), 0.05, 3650),
         archived: !!rec[13],
         archivedAt: num(rec[14], 0),
         act: clamp01(num(rec[15], 0)),
