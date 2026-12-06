@@ -1033,6 +1033,8 @@ Host 侧在 `agent/pre-step` 注册召回 Hook：每个模型 step 前，用最�
 > 这是缓存机制的受控实验，不是生产会话的因果结论；它证明的是**拼接位置**的影响。生产收益还要看召回是否减少了重复读文件、重复确认和走错路。
 >
 > 当前 DSH 会话的生产观测（非对照）：`cacheReadTokens=5,414,768,576`，`uncachedInputTokens=342,293,862`，缓存率约 **94.0%**。
+>
+> 复现脚本、参数和排障见 [bench/README.md](bench/README.md)。
 
 ---
 

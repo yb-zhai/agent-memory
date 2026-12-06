@@ -84,7 +84,8 @@
     "check:health": "node scripts/check-health-report.mjs",
     "check:recall-hook": "node scripts/check-recall-hook.mjs",
     "check:mojibake": "node scripts/check-mojibake.mjs",
-    "check:pinyin": "node scripts/check-pinyin.mjs"
+    "check:pinyin": "node scripts/check-pinyin.mjs",
+    "bench:cache": "node bench/cache-ab.mjs"
   },
   "dsh": {
     "bundle": {
