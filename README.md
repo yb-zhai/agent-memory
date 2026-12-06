@@ -1035,6 +1035,15 @@ Host 侧在 `agent/pre-step` 注册召回 Hook：每个模型 step 前，用最�
 > 当前 DSH 会话的生产观测（非对照）：`cacheReadTokens=5,414,768,576`，`uncachedInputTokens=342,293,862`，缓存率约 **94.0%**。
 >
 > 复现脚本、参数和排障见 [bench/README.md](bench/README.md)。
+>
+> **快速验证**（需要一个支持 Prompt Cache 的 DeepSeek API key，只放环境变量）：
+>
+> ```powershell
+> $env:DEEPSEEK_API_KEY = "sk-..."
+> npm run bench:cache
+> ```
+>
+> 脚本会连续打印 `cold` / `off` / `on-append` / `on-system-tail` / `on-prefix-before-static` 的 `cached_tokens`，重点看「追加末尾」是否保住前缀缓存、插到前缀前是否归零。
 
 ---
 
