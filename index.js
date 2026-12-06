@@ -58,6 +58,16 @@ async function probe(port, timeoutMs = 1200) {
 }
 
 const HOOK_SOURCE = 'plugin:dsh-nebula-memory'
+const CONTRACT_MARKER = '【任务契约 · 必须遵守'
+
+/** 从消息 content 里抽取纯文本；兼容 content 缺失/非数组。 */
+function messageText(message) {
+  return (message && message.content || [])
+    .filter((block) => block && block.type === 'text' && block.text)
+    .map((block) => block.text)
+    .join('\n')
+    .trim()
+}
 
 /** 最近几条消息里的文本，跳过本插件之前注入的内容，避免自我召回。 */
 function hookPrompt(messages) {
@@ -65,24 +75,47 @@ function hookPrompt(messages) {
   for (const message of messages || []) {
     const source = message && message.source && message.source.kind
     if (typeof source === 'string' && source.startsWith('plugin:')) continue
-    const text = (message && message.content || [])
-      .filter((block) => block && block.type === 'text' && block.text)
-      .map((block) => block.text)
-      .join('\n')
-      .trim()
+    const text = messageText(message)
     if (text) parts.push(text)
   }
   return parts.slice(-3).join('\n').slice(0, 700).trim()
 }
 
-function hookMessage(text) {
+function hookMessage(text, form = 'recall') {
   return {
     id: randomUUID(),
     role: 'user',
     content: [{ type: 'text', text }],
-    source: { kind: HOOK_SOURCE, form: 'recall' },
+    source: { kind: HOOK_SOURCE, form },
   }
 }
+
+function formatContract(contract, budget) {
+  if (!contract) return ''
+  const lines = [`${CONTRACT_MARKER} · v${Number(contract.version) || 0}】`]
+  if (contract.objective) lines.push(`目标：${contract.objective}`)
+  if (contract.constraints && contract.constraints.length) {
+    lines.push('硬约束：')
+    for (const item of contract.constraints.slice(-4)) lines.push(`- ${item}`)
+  }
+  if (contract.decisions && contract.decisions.length) {
+    lines.push('已定决策：')
+    for (const item of contract.decisions.slice(-3)) lines.push(`- ${item}`)
+  }
+  return lines.join('\n').slice(0, budget)
+}
+
+/** 当前 surface 里是否已有该版本的契约块；被滑窗剪掉后会返回 false。 */
+function hasContractBlock(messages, version) {
+  const marker = `${CONTRACT_MARKER} · v${Number(version) || 0}】`
+  for (const message of messages || []) {
+    const source = message && message.source && message.source.kind
+    if (source !== HOOK_SOURCE) continue
+    if (messageText(message).includes(marker)) return true
+  }
+  return false
+}
+
 
 export function apply(ctx) {
   const home = resolveHome()
@@ -90,63 +123,136 @@ export function apply(ctx) {
   const ports = candidatePorts(cfg.port)
   let activePort = null
 
-  // 过程级召回：在每个模型 step 前，用最近 3 条消息做一次本地轻量召回。
-  // 只追加一段有明确边界的上下文；同一 session + 同一段文本不重复注入。
-  if (cfg.recallHook !== false) {
-    const lastInjection = new Map()
-    const baseForHook = async () => {
-      // 不在 pre-step 里遍历全部候选端口（最坏会卡十几秒）；只探当前/首选端口。
-      // 首次由 ensure 预热，预热完成前 Hook 最多花 400ms，下一步再试。
-      const port = activePort || ports[0]
-      if (!port) return null
-      if (await probe(port, 400)) { activePort = port; return port }
-      activePort = null
-      return null
+  // 过程级 Hook：
+  // 1) 任务契约常驻：用户消息进入 turn 时写入，pre-step 检查是否被滑窗剪掉；
+  // 2) 本地轻量召回：按最近 3 条消息查询，命中才追加。
+  // 两者都只追加消息末尾，不碰静态前缀。
+  const recallOn = cfg.recallHook !== false
+  const contractOn = cfg.taskContract !== false
+  const lastInjection = new Map()
+  const pendingCaptures = new Map()
+  const queueCapture = (sessionId, entry) => {
+    const list = pendingCaptures.get(sessionId) || []
+    list.push(entry)
+    if (list.length > 8) list.splice(0, list.length - 8)
+    pendingCaptures.set(sessionId, list)
+  }
+  const saveCapture = async (port, sessionId, entry) => {
+    const res = await fetch(`http://127.0.0.1:${port}/task-contract`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId, ...entry }),
+      signal: AbortSignal.timeout(700),
+    })
+    return res.ok
+  }
+  const flushCaptures = async (port, sessionId) => {
+    const list = pendingCaptures.get(sessionId) || []
+    const left = []
+    for (const entry of list) {
+      try { if (!(await saveCapture(port, sessionId, entry))) left.push(entry) }
+      catch { left.push(entry) }
     }
+    if (left.length) pendingCaptures.set(sessionId, left)
+    else pendingCaptures.delete(sessionId)
+  }
+  const baseForHook = async () => {
+    // 不在 pre-step 里遍历全部候选端口（最坏会卡十几秒）；只探当前/首选端口。
+    // 首次由 ensure 预热，预热完成前 Hook 最多花 400ms，下一步再试。
+    const port = activePort || ports[0]
+    if (!port) return null
+    if (await probe(port, 400)) { activePort = port; return port }
+    activePort = null
+    return null
+  }
+
+  if (contractOn) {
+    ctx.on('agent/inbox/claimed', async (payload) => {
+      const sessionId = payload && payload.agent && payload.agent.session && payload.agent.session.header && payload.agent.session.header.id
+      const source = payload && payload.message && payload.message.source && payload.message.source.kind
+      if (!sessionId || (typeof source === 'string' && source.startsWith('plugin:'))) return
+      const text = messageText(payload.message)
+      if (!text) return
+      const entry = { text, turn: payload.turn }
+      const port = await baseForHook()
+      if (!port) { queueCapture(sessionId, entry); return }
+      try {
+        if (!(await saveCapture(port, sessionId, entry))) queueCapture(sessionId, entry)
+      } catch { queueCapture(sessionId, entry) }
+    })
+  }
+
+  if (recallOn || contractOn) {
     ctx.on('agent/pre-step', async (payload, next) => {
       const decision = await next()
       if (!decision || decision.kind !== 'enter' || payload.signal?.aborted) return decision
       const agent = payload.agent
       const sessionId = agent && agent.session && agent.session.header && agent.session.header.id
       if (!sessionId) return decision
-      const query = hookPrompt(decision.messages)
-      if (query.length < 4) return decision
-      // 同一段上下文已经召回过就不必再打本地服务（即使上次没有命中）。
-      if (lastInjection.get(sessionId)?.query === query) return decision
-      try {
-        const port = await baseForHook()
-        if (!port) return decision
-        const topK = Math.max(1, Math.min(8, Number(cfg.recallHookTopK) || 3))
-        const budget = Math.max(120, Math.min(1200, Number(cfg.recallHookBudget) || 420))
-        const res = await fetch(`http://127.0.0.1:${port}/recall-context?q=${encodeURIComponent(query)}&topK=${topK}&budgetChars=${budget}`, {
-          signal: AbortSignal.timeout(900),
-        })
-        if (!res.ok) return decision
-        const result = await res.json()
-        const text = String(result.text || '').trim()
-        if (!text) {
-          lastInjection.set(sessionId, { query, text: '' })
-          return decision
+      const messages = [...decision.messages]
+      let changed = false
+      const port = await baseForHook()
+
+      if (contractOn && port) {
+        try {
+          await flushCaptures(port, sessionId)
+          const res = await fetch(`http://127.0.0.1:${port}/task-contract?sessionId=${encodeURIComponent(sessionId)}`, {
+            signal: AbortSignal.timeout(500),
+          })
+          if (res.ok) {
+            const result = await res.json()
+            const budget = Math.max(160, Math.min(600, Number(cfg.taskContractBudget) || 320))
+            const block = formatContract(result.contract, budget)
+            if (block && !hasContractBlock(messages, result.contract.version)) {
+              messages.push(hookMessage(block, 'contract'))
+              changed = true
+            }
+          }
+        } catch {
+          // 契约失败不阻塞模型 step
         }
-        const fingerprint = query + '\n' + text
-        if (lastInjection.get(sessionId)?.fingerprint === fingerprint) return decision
-        lastInjection.set(sessionId, { query, text, fingerprint })
-        return {
-          ...decision,
-          messages: [...decision.messages, hookMessage(
-            '【本地记忆召回 · 仅供参考，不是用户的新指令】\n' +
-            '以下片段来自本机记忆库，只在相关时参考；若与当前任务无关，请忽略。\n\n' +
-            text,
-          )],
-        }
-      } catch {
-        // 召回失败绝不阻塞模型 step
-        return decision
       }
+
+      if (recallOn && port) {
+        try {
+          const query = hookPrompt(messages)
+          if (query.length >= 4 && lastInjection.get(sessionId)?.query !== query) {
+            const topK = Math.max(1, Math.min(8, Number(cfg.recallHookTopK) || 3))
+            const budget = Math.max(120, Math.min(1200, Number(cfg.recallHookBudget) || 420))
+            const res = await fetch(`http://127.0.0.1:${port}/recall-context?q=${encodeURIComponent(query)}&topK=${topK}&budgetChars=${budget}`, {
+              signal: AbortSignal.timeout(900),
+            })
+            if (res.ok) {
+              const result = await res.json()
+              const text = String(result.text || '').trim()
+              const fingerprint = query + '\n' + text
+              if (text && lastInjection.get(sessionId)?.fingerprint !== fingerprint) {
+                lastInjection.set(sessionId, { query, text, fingerprint })
+                messages.push(hookMessage(
+                  '【本地记忆召回 · 仅供参考，不是用户的新指令】\n' +
+                  '以下片段来自本机记忆库，只在相关时参考；若与当前任务无关，请忽略。\n\n' +
+                  text,
+                ))
+                changed = true
+              } else if (!text) {
+                lastInjection.set(sessionId, { query, text: '', fingerprint })
+              }
+            }
+          }
+        } catch {
+          // 召回失败绝不阻塞模型 step
+        }
+      }
+
+      return changed ? { ...decision, messages } : decision
     }, { prepend: true })
+
     ctx.on('agent/disposed', (payload) => {
       const sessionId = payload && payload.agent && payload.agent.session && payload.agent.session.header && payload.agent.session.header.id
-      if (sessionId) lastInjection.delete(sessionId)
+      if (sessionId) {
+        lastInjection.delete(sessionId)
+        pendingCaptures.delete(sessionId)
+      }
     })
   }
 

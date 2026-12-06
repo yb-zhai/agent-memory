@@ -15,5 +15,7 @@
   "budgetChars": 1400,
   "recallHook": true,
   "recallHookTopK": 3,
-  "recallHookBudget": 420
+  "recallHookBudget": 420,
+  "taskContract": true,
+  "taskContractBudget": 320
 }

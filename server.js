@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url'
 import { MemoryEngine, MODES } from './lib/engine.mjs'
 import { LegacyStats, recencyWeight } from './lib/legacy-stats.mjs'
 import { buildHealthReport } from './lib/health-report.mjs'
+import { readContracts, updateContract } from './lib/task-contract.mjs'
 import * as keyVault from './lib/key-vault.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -799,6 +800,37 @@ export class MemoryNebulaServer {
     })
   }
 
+  /** GET /task-contract?sessionId=...；POST /task-contract {sessionId,text,turn}。 */
+  async handleTaskContract(req, res, url) {
+    if (req.method === 'GET') {
+      const sessionId = String(url.searchParams.get('sessionId') || '').trim()
+      if (!sessionId) { sendJson(res, 400, { ok: false, error: 'missing sessionId' }); return }
+      const all = readContracts(this.cfg.dataDir)
+      sendJson(res, 200, { ok: true, contract: all[sessionId] || null })
+      return
+    }
+    if (req.method === 'POST') {
+      let body = ''
+      for await (const chunk of req) {
+        body += chunk
+        if (body.length > 65536) { sendJson(res, 413, { ok: false, error: 'body too large' }); return }
+      }
+      let input
+      try { input = JSON.parse(body || '{}') } catch { sendJson(res, 400, { ok: false, error: 'invalid json' }); return }
+      const sessionId = String(input.sessionId || '').trim()
+      if (!sessionId) { sendJson(res, 400, { ok: false, error: 'missing sessionId' }); return }
+      if (typeof input.text !== 'string' || !input.text.trim()) { sendJson(res, 400, { ok: false, error: 'missing text' }); return }
+      try {
+        const contract = updateContract(this.cfg.dataDir, { sessionId, text: input.text, turn: input.turn })
+        sendJson(res, 200, { ok: true, contract })
+      } catch (error) {
+        sendJson(res, 500, { ok: false, error: error.message })
+      }
+      return
+    }
+    sendJson(res, 405, { ok: false, error: 'method not allowed' })
+  }
+
   /** 解释某条记忆为什么被召回：对这个 query 重算一遍打分拆解，按 id 取。 */
   async handleExplain(url, res) {
     const query = String(url.searchParams.get('q') || '').trim()
@@ -1045,6 +1077,7 @@ export class MemoryNebulaServer {
       } catch (error) { sendJson(res, 500, { ok: false, error: error.message }) }
       return
     }
+    if (pathname === '/task-contract') { await this.handleTaskContract(req, res, url); return }
     if (pathname === '/explain') { await this.handleExplain(url, res); return }
     if (pathname === '/queries') {
       const queries = this.recentQueries.length ? this.recentQueries : FALLBACK_QUERIES

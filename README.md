@@ -974,6 +974,33 @@ Host 侧在 `agent/pre-step` 注册召回 Hook：每个模型 step 前，用最�
 }
 ```
 
+### 任务契约常驻（P0）
+
+自动剪切/滑窗会丢掉早期约束。P0 在本地额外保存一份**任务契约**，让 Hook 每次检查它是否还在当前消息里：
+
+- `agent/inbox/claimed` 捕获用户消息，规则提取目标、硬约束、已定决策；
+- `agent/pre-step` 检查 surface 里是否已有当前版本的契约块；
+- 被滑窗剪掉就重新追加到消息末尾，仍在则不重复注入；
+- 契约不参与 ACT 衰减，不写入 `nodes.jsonl`，不调用 LLM。
+
+接口：
+
+```text
+GET  /task-contract?sessionId=<id>
+POST /task-contract  { "sessionId": "...", "text": "...", "turn": 1 }
+```
+
+数据文件：`<dataDir>/task-contracts.json`。配置：
+
+```json
+{
+  "taskContract": true,
+  "taskContractBudget": 320
+}
+```
+
+规则抽取只保留带「必须/不要/不能/决定/采用/统一」等语义的句子；它适合做常驻兜底，不替代完整任务规划。
+
 ### Prompt Cache 与记忆召回：别让动态内容打碎前缀
 
 **记忆库最大的作用，不是把缓存命中率做高，而是让长链路任务不必靠“把所有历史塞回窗口”来保持一致性。** 在 1301 轮 / 14056 步这种工况里，它会反复做三件事：
