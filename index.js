@@ -249,8 +249,8 @@ export function apply(ctx) {
       let queued = false
       const task = (async () => {
         const loopStarted = Date.now()
-        await new Promise((resolve) => setImmediate(resolve))
-        loopMs = Date.now() - loopStarted
+        // 只观测主线程排队，不 await，避免测量本身把写入推迟一轮。
+        setImmediate(() => { loopMs = Date.now() - loopStarted })
         const probeStarted = Date.now()
         const port = await baseForHook()
         probeMs = Date.now() - probeStarted
