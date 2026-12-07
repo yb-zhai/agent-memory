@@ -101,6 +101,10 @@
       ]
     }
   },
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.2-rc.3 <0.3.0-0"
+  },
   "devDependencies": {
     "@release-it/conventional-changelog": "^12.0.2",
     "release-it": "^21.1.3"
