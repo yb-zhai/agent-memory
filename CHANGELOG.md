@@ -14,29 +14,41 @@ Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来�
 
 ### Added
 
-* 新增 `externalSync` 配置项（`MEMORY_NEBULA_EXTERNAL_SYNC` 或 `memory-nebula.json`）：`stat`（默认）保持 tick 轮询，`watch` 额外挂 `fs.watch` 事件监听，实测感知延迟由 1500ms 降到约 80ms。无论哪种模式，stat 轮询都保留兜底，watch 漏事件时下一个 tick 仍会同步
+* 新增 `externalSync` 配置项（`MEMORY_NEBULA_EXTERNAL_SYNC` 或 `memory-nebula.json`）：`stat`（默认）保持 tick 轮询，`watch` 额外挂 `fs.watch` 事件监听，实测感知延迟由 1500ms 降到约 80ms。无论哪种模式，stat 轮询都保留兜底，watch 漏事件时下一个 tick 仍会同步 ([9ace58a](https://github.com/yb-zhai/agent-memory/commit/9ace58a8d84e5bef2d6774ecd52db7fe44047d45))
 * `.env.example` 与 `config.example.json` 补充该项说明
+
+### Chore
+
+* 移除 `private`，允许发布到 npm ([55c9a8a](https://github.com/yb-zhai/agent-memory/commit/55c9a8a7f7256ef0f6a20fc137d614a0c205474e))
 
 ## [2.11.1](https://github.com/yb-zhai/agent-memory/compare/v2.11.0...v2.11.1) (2026-12-07)
 
 ### Fixed
 
-* 面板不再「刷新或重开才看到新数据」：进程启动时把 `nodes.jsonl` 全量读进内存后就不再读盘，别的进程写入的记忆因此看不见。tick 现在先用 `stat` 比对大小与 mtime，有变化才按字节边界增量吸收（文件变小则全量重载），并立刻重算统计与图；空闲时不读盘，不会周期性重扫数十 MB 数据文件
+* 面板不再「刷新或重开才看到新数据」：进程启动时把 `nodes.jsonl` 全量读进内存后就不再读盘，别的进程写入的记忆因此看不见。tick 现在先用 `stat` 比对大小与 mtime，有变化才按字节边界增量吸收（文件变小则全量重载），并立刻重算统计与图；空闲时不读盘，不会周期性重扫数十 MB 数据文件 ([bfc2e98](https://github.com/yb-zhai/agent-memory/commit/bfc2e98d924f97622644db58c37070a4ff1b8e62))
 * README「架构」补充「工作原理」小节：被动注入 / 主动召回 / 物理归档三层，以及面板实时性的处理方式
+
+### Docs
+
+* 去掉重复的 Changelog 前言 ([d1d211d](https://github.com/yb-zhai/agent-memory/commit/d1d211dd021d9c571401adea63d8ea5e42c63f88))
 
 ## [2.11.0](https://github.com/yb-zhai/agent-memory/compare/v2.10.1...v2.11.0) (2026-12-07)
 
 ### Added
 
-* 插件把记忆库注册为模型可调用工具：`memory_remember` / `memory_recall` / `memory_forget` / `memory_stats`。此前插件只有可视化面板 —— 模型既不知道存在记忆库，也没有任何主动读写入口
+* 插件把记忆库注册为模型可调用工具：`memory_remember` / `memory_recall` / `memory_forget` / `memory_stats`。此前插件只有可视化面板 —— 模型既不知道存在记忆库，也没有任何主动读写入口 ([66f53f9](https://github.com/yb-zhai/agent-memory/commit/66f53f94af898164d097b5012f02cea6f67d81a4))
 * 内置服务新增 `POST /forget`，让工具与面板共用同一份记忆数据
 
 ## [2.10.1](https://github.com/yb-zhai/agent-memory/compare/v2.10.0...v2.10.1) (2026-12-07)
 
 ### Fixed
 
-* 放宽 `engines.dsh` 到 `>=0.2.0-0 <0.3.0-0`：原先下界钉在 `0.2.2-rc.3`，会把同一 rc 系列的 `0.2.2-rc.1` / `-rc.2` 一起挡在安装之外；上界改为正式拒绝 `0.3.0-rc.*`
+* 放宽 `engines.dsh` 到 `>=0.2.0-0 <0.3.0-0`：原先下界钉在 `0.2.2-rc.3`，会把同一 rc 系列的 `0.2.2-rc.1` / `-rc.2` 一起挡在安装之外；上界改为正式拒绝 `0.3.0-rc.*` ([fa26b45](https://github.com/yb-zhai/agent-memory/commit/fa26b45f47bb5af997cf6dbdeb877f8aded60b4f))
 * 放宽 `engines.node` 到 `>=18`（sidecar 实际由 DSH 自带运行时启动，代码未使用 Node 20 专有 API）
+
+### Docs
+
+* 同步 README 版本表到 2.10.0 ([b7059f6](https://github.com/yb-zhai/agent-memory/commit/b7059f65dbbcbbe354ba40200fedd3573eb9487d))
 
 ## [2.10.0](https://github.com/yb-zhai/agent-memory/compare/v2.9.1...v2.10.0) (2026-12-07)
 
