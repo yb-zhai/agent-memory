@@ -10,6 +10,72 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.10.0](https://github.com/yb-zhai/agent-memory/compare/v2.9.1...v2.10.0) (2026-12-07)
+
+### Added
+
+* add orphan link candidate report ([2da597c](https://github.com/yb-zhai/agent-memory/commit/2da597ca15615cb862c65c6de391e476c6a9784a))
+* add persistent task contract hook ([1a83d23](https://github.com/yb-zhai/agent-memory/commit/1a83d23806c29322ffa7202d1c45428b83624a50))
+* add prompt cache benchmark ([a72d459](https://github.com/yb-zhai/agent-memory/commit/a72d45987a31adbe50114f6b6c70815be0141f1c))
+* expose MCP usage instructions and prompt guide ([774f8cc](https://github.com/yb-zhai/agent-memory/commit/774f8ccfcc24d39820566b28dcfde1bc9ff7f059))
+* log task contract and pre-step timings ([7102338](https://github.com/yb-zhai/agent-memory/commit/7102338650d4855522fefe4d38777fb4395cac56))
+* make task capture timeout configurable ([2cb5824](https://github.com/yb-zhai/agent-memory/commit/2cb582423403a884b1cda6b6f221ea857046f5e9))
+* split capture probe and write timings ([3105a3d](https://github.com/yb-zhai/agent-memory/commit/3105a3dd7bf82ced8456af150c9b26149274c08d))
+* split task contract objective and current task ([4bfe5d1](https://github.com/yb-zhai/agent-memory/commit/4bfe5d12a6cba420a59ccb44e7b1200b27e7b401))
+* use FSRS retention in recall ranking ([27102fd](https://github.com/yb-zhai/agent-memory/commit/27102fd363e6e4af378a67fe57c003fdf8778be6))
+
+### Fixed
+
+* add hysteresis to hindsight mode flips ([2fa2afa](https://github.com/yb-zhai/agent-memory/commit/2fa2afaab9ba53b6c73cf1141da20e1a492fc55b))
+* align retention fallback for legacy nodes ([4a3a540](https://github.com/yb-zhai/agent-memory/commit/4a3a540dfd0efd6c4dc812c30c499025875fd275))
+* await contract capture before pre-step injection ([2ac31e6](https://github.com/yb-zhai/agent-memory/commit/2ac31e688ea27edf12bc01852b4cc7e32e1f1714))
+* declare dsh engines requirement ([50d320a](https://github.com/yb-zhai/agent-memory/commit/50d320a61d1a9637ce583604d858785f342089d5))
+* do not await loop probe before capture write ([ad18b46](https://github.com/yb-zhai/agent-memory/commit/ad18b460af74b6bf5374f1a8a89b56b784f9b271))
+* load legacy nodes with halfLife stability fallback ([45ade83](https://github.com/yb-zhai/agent-memory/commit/45ade83b92b2546ff00ed477bf77ff91f2ea51c0))
+
+### Changed
+
+* keep sidecar connections alive over http ([466927b](https://github.com/yb-zhai/agent-memory/commit/466927b168eb66e29395d0a184584aea91d29ccb))
+* reuse active sidecar port without re-probing ([5244330](https://github.com/yb-zhai/agent-memory/commit/52443309063b7dd0ec6ee1cc64b1bb5ce907ab4c))
+* use lightweight ping for hook probes ([dea3184](https://github.com/yb-zhai/agent-memory/commit/dea318455a23f6305b2acaf2fac933549ceed9ef))
+
+### Docs
+
+* add agent tuning cheat sheet and link from README ([d1c9dff](https://github.com/yb-zhai/agent-memory/commit/d1c9dffe0f0c6d544077ab3762e3b50c53e4dff3))
+* add Bench Cache badge ([1c5561f](https://github.com/yb-zhai/agent-memory/commit/1c5561fad77f54f138281967c64d7596b4256169))
+* add bench:cache quick verification ([8ba23d9](https://github.com/yb-zhai/agent-memory/commit/8ba23d95c5b11bb6a23447db59df5ca30839ff23))
+* add cached_tokens A/B measurements ([190884f](https://github.com/yb-zhai/agent-memory/commit/190884fd744fedc580e63a68060763a3cd17a5bd))
+* add ghproxy backup MCPB link ([12802bb](https://github.com/yb-zhai/agent-memory/commit/12802bb6899de0f1ad1048d6a4cf7136be74f572))
+* add prompt cache and recall guidance ([4a8a64e](https://github.com/yb-zhai/agent-memory/commit/4a8a64ecc89a2d5d4732b6a5193388d1b2ee184f))
+* clarify memory value vs prompt cache ([f9909a5](https://github.com/yb-zhai/agent-memory/commit/f9909a55e63e7e2f932516c718115af6d713da9a))
+* document pre-step waitMs timing ([6c0aa7f](https://github.com/yb-zhai/agent-memory/commit/6c0aa7f955e927ede72d72fa3a9d55a502077935))
+* link MCPB release asset ([91a1d9f](https://github.com/yb-zhai/agent-memory/commit/91a1d9f294d772f3562696d5e2ee6af957790969))
+* mention MCP installer and MCPB packaging ([685e3ab](https://github.com/yb-zhai/agent-memory/commit/685e3abd1cd2a87b04e52c1e25fb10a06deff54a))
+* publish nebula-memory-mcp 1.4.2 ([9f4938b](https://github.com/yb-zhai/agent-memory/commit/9f4938b31dae8a585db5f8cdb6c8209bb068a970))
+* sync npm 1.4.4 version ([341b9ff](https://github.com/yb-zhai/agent-memory/commit/341b9ff21ead114f8b1ddfb1370d6118242994d6))
+* sync npm 1.4.5 version ([9e938e2](https://github.com/yb-zhai/agent-memory/commit/9e938e26427549f8d9cce13b9c7d6980778bb06f))
+
+### Chore
+
+* log capture loop and socket wait ([06446f3](https://github.com/yb-zhai/agent-memory/commit/06446f384c29d647656ebbe921abcd1588d0414a))
+
+### CI
+
+* add offline cache bench ([9c5dcd6](https://github.com/yb-zhai/agent-memory/commit/9c5dcd6d70d0fab83ba2d256ebfeeeae3a4cf01c))
+* upload MCPB release asset ([41333e3](https://github.com/yb-zhai/agent-memory/commit/41333e3e8e59f0a3ef797267a664dc9df6a00fa6))
+
+# Changelog
+
+本项目遵循 [Semantic Versioning 2.0.0](https://semver.org/lang/zh-CN/)。
+版本变更由 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/) 自动推导，按以下三类呈现对使用者有影响的变更：
+
+- **Added** — 向下兼容的新功能（升 Minor）
+- **Fixed** — 向下兼容的缺陷修复（升 Patch）
+- **Changed / Breaking Changes** — 行为变化或不兼容的接口变更（升 Major）
+
+Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
+
+
 ## [2.9.1](https://github.com/yb-zhai/agent-memory/compare/v2.9.0...v2.9.1) (2026-12-05)
 
 ### Fixed
