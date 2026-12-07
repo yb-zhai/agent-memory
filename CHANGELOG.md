@@ -10,6 +10,12 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.11.3](https://github.com/yb-zhai/agent-memory/compare/v2.11.2...v2.11.3) (2026-12-07)
+
+### Docs
+
+* backfill changelog commit links ([76b3a6b](https://github.com/yb-zhai/agent-memory/commit/76b3a6b40158bec8f0033563dac4a688fef07ecb))
+
 ## [2.11.2](https://github.com/yb-zhai/agent-memory/compare/v2.11.1...v2.11.2) (2026-12-07)
 
 ### Added
