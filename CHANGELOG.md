@@ -10,6 +10,13 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.10.1](https://github.com/yb-zhai/agent-memory/compare/v2.10.0...v2.10.1) (2026-12-07)
+
+### Fixed
+
+* 放宽 `engines.dsh` 到 `>=0.2.0-0 <0.3.0-0`：原先下界钉在 `0.2.2-rc.3`，会把同一 rc 系列的 `0.2.2-rc.1` / `-rc.2` 一起挡在安装之外；上界改为正式拒绝 `0.3.0-rc.*`
+* 放宽 `engines.node` 到 `>=18`（sidecar 实际由 DSH 自带运行时启动，代码未使用 Node 20 专有 API）
+
 ## [2.10.0](https://github.com/yb-zhai/agent-memory/compare/v2.9.1...v2.10.0) (2026-12-07)
 
 ### Added
