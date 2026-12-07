@@ -78,18 +78,6 @@ Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来�
 * add offline cache bench ([9c5dcd6](https://github.com/yb-zhai/agent-memory/commit/9c5dcd6d70d0fab83ba2d256ebfeeeae3a4cf01c))
 * upload MCPB release asset ([41333e3](https://github.com/yb-zhai/agent-memory/commit/41333e3e8e59f0a3ef797267a664dc9df6a00fa6))
 
-# Changelog
-
-本项目遵循 [Semantic Versioning 2.0.0](https://semver.org/lang/zh-CN/)。
-版本变更由 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/) 自动推导，按以下三类呈现对使用者有影响的变更：
-
-- **Added** — 向下兼容的新功能（升 Minor）
-- **Fixed** — 向下兼容的缺陷修复（升 Patch）
-- **Changed / Breaking Changes** — 行为变化或不兼容的接口变更（升 Major）
-
-Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
-
-
 ## [2.9.1](https://github.com/yb-zhai/agent-memory/compare/v2.9.0...v2.9.1) (2026-12-05)
 
 ### Fixed
