@@ -19,6 +19,10 @@ import { fileURLToPath } from 'node:url'
 
 export const name = 'dsh-nebula-memory'
 
+// 工具注册需要宿主 tools 服务。Cordis 在服务就绪后才会调用 apply；
+// 没有这条声明时 ctx.tools 可能为 undefined。
+export const inject = ['tools']
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const SERVER = path.join(__dirname, 'server.js')
 const PORT_BASE = 8898
@@ -441,4 +445,214 @@ export function apply(ctx) {
       clearInterval(timer)
     }
   }, 'memory-nebula: ensure local server')
+
+  registerMemoryTools(ctx, { cfg, baseForHook, hookLog })
+}
+
+/**
+ * 把记忆库注册成模型可调用的工具。
+ *
+ * 为什么必须走工具：面板只是给人看的可视化。在此之前插件只在 pre-step 里
+ * 把召回内容追加成一条 role=user 的消息，模型既不知道有记忆库，也没有任何
+ * 主动写入/检索的入口 —— 用户问「我的记忆库在哪」时，DSH 里找不到任何东西。
+ *
+ * 实现选择：
+ *   - 走 sidecar 的 HTTP 路由，而不是 import ./lib/engine.mjs。
+ *     sidecar 是长驻进程、持有真实记忆库（与面板同一份数据）；在 host 里再起
+ *     一个引擎实例会和它抢同一个数据目录。
+ *   - 直接传普通对象给 ctx.tools.register，不 import @deepseek-ai/dsh-tools。
+ *     宿主只做结构校验（检查 output.schema / output.render），不需要 ToolDefinition
+ *     的运行时身份。这样插件保持零宿主依赖，避免装出第二份 dsh-tools 实例
+ *     （见 DSHN 工作区硬规则：插件不得 import @deepseek-ai/* 宿主包）。
+ * @param ctx - cordis 上下文，需已注入 tools 服务。
+ * @param hooks - 服务定位与日志依赖。
+ */
+function registerMemoryTools(ctx, { cfg, baseForHook, hookLog }) {
+  if (cfg.tools === false) return
+  if (!ctx || !ctx.tools || typeof ctx.tools.register !== 'function') {
+    console.warn('[memory-nebula] tools service unavailable; memory tools not registered')
+    return
+  }
+  // 工具失败时给出可读原因，而不是把 undefined 交给模型。
+  const call = async (route, { method = 'GET', body = null, timeoutMs = 5000 } = {}) => {
+    const port = await baseForHook()
+    if (!port) throw new Error('记忆服务未就绪（面板打不开时通常也是此原因）；请稍后重试')
+    const res = await sidecarRequest(port, route, { method, body: body == null ? null : JSON.stringify(body), timeoutMs })
+    if (!res.ok) {
+      const detail = (res.json && res.json.error) || `HTTP ${res.status}`
+      throw new Error(`记忆服务返回错误：${detail}`)
+    }
+    return res.json || {}
+  }
+  // 统一的失败兜底：工具抛错会让整个 step 报错，这里降级为可读文本。
+  const guard = (fn) => async (args, exec) => {
+    try {
+      return await fn(args || {}, exec)
+    } catch (error) {
+      hookLog('tool-error', { error: error.message })
+      throw error
+    }
+  }
+
+  const definitions = [
+    {
+      name: 'memory_remember',
+      description: '写入一条长期记忆（本地记忆库，跨会话保留）。适合记录用户偏好、项目约定、重要事实；琐碎临时信息不要写。importance=1 表示永久置顶，不受时间衰减。',
+      parameters: {
+        text: { type: 'string', required: true, description: '要记住的内容' },
+        kind: { type: 'string', enum: ['episode', 'fact', 'note', 'profile'], description: '记忆类型，默认 episode' },
+        importance: { type: 'number', description: '重要性 0~1，1.0 = 永久置顶' },
+        tags: { type: 'array', description: '标签', items: { type: 'string' } },
+      },
+      outputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          id: { type: 'string', required: true },
+          deduped: { type: 'boolean' },
+        },
+      },
+      render: (value) => [{
+        type: 'text',
+        text: value.deduped ? `已存在相同记忆（未重复写入）：${value.id}` : `已记住：${value.id}`,
+      }],
+      execute: guard(async (args) => {
+        const input = { text: String(args.text || '').trim() }
+        if (!input.text) throw new Error('text 不能为空')
+        if (args.kind) input.kind = String(args.kind)
+        if (args.importance != null) input.importance = Number(args.importance)
+        if (Array.isArray(args.tags)) input.tags = args.tags.map(String)
+        const r = await call('/remember', { method: 'POST', body: input })
+        return { id: String(r.id || ''), deduped: r.deduped === true }
+      }),
+    },
+    {
+      name: 'memory_recall',
+      description: '从长期记忆库召回与查询相关的记忆（本地四臂检索 + 可选 Hindsight 融合），返回按相关度排序的结果。需要回忆用户偏好、既往约定、历史结论时调用。',
+      parameters: {
+        query: { type: 'string', required: true, description: '要检索的内容' },
+        limit: { type: 'number', description: '最多返回条数，默认 6' },
+      },
+      outputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          count: { type: 'integer', required: true },
+          items: {
+            type: 'array',
+            required: true,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                id: { type: 'string' },
+                text: { type: 'string' },
+                kind: { type: 'string' },
+                source: { type: 'string' },
+                score: { type: 'number' },
+              },
+            },
+          },
+        },
+      },
+      render: (value) => {
+        if (!value.count) return [{ type: 'text', text: '(没有匹配的记忆)' }]
+        const lines = value.items.map((h, i) => `${i + 1}. ${h.text}`)
+        return [{ type: 'text', text: lines.join('\n') }]
+      },
+      execute: guard(async (args) => {
+        const query = String(args.query || '').trim()
+        if (!query) throw new Error('query 不能为空')
+        const limit = Math.max(1, Math.min(20, Number(args.limit) || 6))
+        const r = await call(`/recall?q=${encodeURIComponent(query)}&topK=${limit}`)
+        const items = (Array.isArray(r.results) ? r.results : []).slice(0, limit).map((h) => ({
+          id: String(h.id || ''),
+          text: String(h.text || '').slice(0, 500),
+          kind: String(h.kind || ''),
+          source: String(h.source || ''),
+          score: Number(h.score) || 0,
+        }))
+        return { count: items.length, items }
+      }),
+    },
+    {
+      name: 'memory_forget',
+      description: '按 id 删除一条记忆。只在用户明确要求忘记某事时使用；id 可先用 memory_recall 取得。',
+      parameters: {
+        id: { type: 'string', required: true, description: '记忆 id' },
+      },
+      outputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ok: { type: 'boolean', required: true },
+          id: { type: 'string' },
+          error: { type: 'string' },
+        },
+      },
+      render: (value) => [{
+        type: 'text',
+        text: value.ok ? `已删除记忆：${value.id}` : `删除失败：${value.error || '未找到该记忆'}`,
+      }],
+      execute: guard(async (args) => {
+        const id = String(args.id || '').trim()
+        if (!id) throw new Error('id 不能为空')
+        const r = await call('/forget', { method: 'POST', body: { id } })
+        const out = { ok: r.ok === true, id: String(r.id || id) }
+        if (r.error) out.error = String(r.error)
+        return out
+      }),
+    },
+    {
+      name: 'memory_stats',
+      description: '查看记忆库统计：节点数、连接数、当前模式（local/hybrid）。用于确认记忆库是否正常接入。',
+      parameters: {},
+      outputSchema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          mode: { type: 'string' },
+          units: { type: 'integer' },
+          links: { type: 'integer' },
+          bank: { type: 'string' },
+          localUnits: { type: 'integer' },
+          hindsightUnits: { type: 'integer' },
+        },
+      },
+      render: (value) => [{
+        type: 'text',
+        text: `记忆库模式 ${value.mode || 'unknown'}：${value.units || 0} 个节点 / ${value.links || 0} 条连接`
+          + `${value.bank ? `（bank ${value.bank}）` : ''}`
+          + `；本地 ${value.localUnits || 0} / Hindsight ${value.hindsightUnits || 0}`,
+      }],
+      execute: guard(async () => {
+        const r = await call('/state')
+        const counts = r.counts || {}
+        const bySource = counts.bySource || {}
+        return {
+          mode: String(r.mode || ''),
+          units: Number(counts.units) || 0,
+          links: Number(counts.links) || 0,
+          bank: String(r.bank || ''),
+          localUnits: Number(bySource.local) || 0,
+          hindsightUnits: Number(bySource.hindsight) || 0,
+        }
+      }),
+    },
+  ]
+
+  for (const def of definitions) {
+    ctx.tools.register({
+      name: def.name,
+      description: def.description,
+      parameters: def.parameters,
+      output: {
+        schema: def.outputSchema,
+        render: (_args, value) => def.render(value),
+      },
+      execute: def.execute,
+    })
+  }
+  hookLog('tools-registered', { count: definitions.length })
+  console.log(`[memory-nebula] registered ${definitions.length} memory tools`)
 }

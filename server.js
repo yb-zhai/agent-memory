@@ -1146,6 +1146,21 @@ export class MemoryNebulaServer {
       }
       return
     }
+    if (pathname === '/forget' && req.method === 'POST') {
+      // DSH 工具侧的记忆删除入口。engine.forget 早已存在（memory/store.cjs 写 tombstone），
+      // 这里补上 HTTP 路由，让插件工具与面板共用同一个记忆库。
+      let body = ''
+      for await (const chunk of req) body += chunk
+      try {
+        const input = JSON.parse(body || '{}')
+        const id = String(input.id || '').trim()
+        if (!id) { sendJson(res, 400, { error: 'missing id' }); return }
+        sendJson(res, 200, await this.engine.forget(id))
+      } catch (error) {
+        sendJson(res, 400, { error: error.message })
+      }
+      return
+    }
     if (pathname === '/compact' && req.method === 'POST') {
       // 手动压缩本地库：清理追加历史（磁盘变小、下次启动变快）。实例保持可用。
       if (this._compacting) { sendJson(res, 409, { error: '已有一次压缩在进行中' }); return }

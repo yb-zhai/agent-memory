@@ -10,6 +10,13 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.11.0](https://github.com/yb-zhai/agent-memory/compare/v2.10.1...v2.11.0) (2026-12-07)
+
+### Added
+
+* 插件把记忆库注册为模型可调用工具：`memory_remember` / `memory_recall` / `memory_forget` / `memory_stats`。此前插件只有可视化面板 —— 模型既不知道存在记忆库，也没有任何主动读写入口
+* 内置服务新增 `POST /forget`，让工具与面板共用同一份记忆数据
+
 ## [2.10.1](https://github.com/yb-zhai/agent-memory/compare/v2.10.0...v2.10.1) (2026-12-07)
 
 ### Fixed
