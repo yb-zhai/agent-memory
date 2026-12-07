@@ -10,6 +10,13 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.11.2](https://github.com/yb-zhai/agent-memory/compare/v2.11.1...v2.11.2) (2026-12-07)
+
+### Added
+
+* 新增 `externalSync` 配置项（`MEMORY_NEBULA_EXTERNAL_SYNC` 或 `memory-nebula.json`）：`stat`（默认）保持 tick 轮询，`watch` 额外挂 `fs.watch` 事件监听，实测感知延迟由 1500ms 降到约 80ms。无论哪种模式，stat 轮询都保留兜底，watch 漏事件时下一个 tick 仍会同步
+* `.env.example` 与 `config.example.json` 补充该项说明
+
 ## [2.11.1](https://github.com/yb-zhai/agent-memory/compare/v2.11.0...v2.11.1) (2026-12-07)
 
 ### Fixed

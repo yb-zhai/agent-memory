@@ -173,6 +173,15 @@ export function loadConfig(overrides = {}) {
     // 写入时清洗正文（剔除思考标签、丢弃纯 JSON 工具输出）。默认开；
     // 设 MEMORY_NEBULA_SANITIZE_CONTENT=0 可关闭，让正文原样存储。
     sanitizeContent: env('SANITIZE_CONTENT') !== '0' && overrides.sanitizeContent !== false,
+    // 外部写入的同步方式：
+    //   stat  （默认）每个 tick 比对 nodes/edges 的大小与 mtime，变了才读文件。
+    //   watch 用 fs.watch 监听文件变更事件，命中后立即同步，延迟更低。
+    // watch 在 Windows 上对「追加写」有合并/漏事件的情况，网络盘与容器挂载盘
+    // 也常常收不到事件，所以默认不用；无论选哪种，stat 轮询都保留为兜底，
+    // 避免漏事件时数据永远不同步。
+    externalSync: ['stat', 'watch'].includes(String(env('EXTERNAL_SYNC') || overrides.externalSync || '').toLowerCase())
+      ? String(env('EXTERNAL_SYNC') || overrides.externalSync).toLowerCase()
+      : 'stat',
   }
 
   // Hindsight 叠加默认开，除非显式禁用
@@ -243,6 +252,10 @@ export class MemoryNebulaServer {
     this.clients = new Set()
     // 上次观测到的数据文件「大小+mtime」指纹；tick 据此判断是否要吸收外部写入。
     this.lastExternalStamp = null
+    // fs.watch 置脏标志：确认有事件时即使 stat 指纹未变也强制同步一次。
+    this.externalDirty = false
+    this.externalWatcher = null
+    this.externalWatchTimer = null
     this.timer = null
     this.graph = { nodes: [], edges: [], rev: 0, sources: { local: 0, hindsight: 0 } }
     this.graphAt = 0
@@ -470,6 +483,8 @@ export class MemoryNebulaServer {
       this.tick().catch((e) => console.warn('[memory-nebula] tick failed:', e.message))
     }, this.cfg.refreshMs)
     this.timer.unref?.()
+    // externalSync=watch 时额外挂事件监听；stat 轮询仍是兜底，两条路并存。
+    this.startExternalWatch()
   }
 
   async tick() {
@@ -578,9 +593,13 @@ export class MemoryNebulaServer {
   /**
    * 检测并吸收「别的进程写进同一数据目录」的记忆。
    *
-   * 这里只做一次 stat（文件大小 + mtime），与上次记忆的值比对；没变化就直接返回，
-   * 不做任何读取。只有真的变了才交给引擎按字节边界做增量吸收。
+   * 默认走 stat 轮询：每个 tick 只做一次 stat（文件大小 + mtime），与上次记忆的值
+   * 比对；没变化就直接返回，不做任何读取。只有真的变了才交给引擎按字节边界做增量吸收。
    * 不这么做的话，tick 每 1.5s 触发一次，面对 20MB+ 的 nodes.jsonl 会持续重扫。
+   *
+   * externalSync=watch 时额外挂 fs.watch：命中变化就立刻同步一次（不必等下一个 tick）。
+   * 但 fs.watch 在 Windows 追加写下可能合并或漏事件，所以**无论哪种模式都保留
+   * stat 轮询作为兜底**，保证漏事件时数据最终仍会同步。
    * @returns {Promise<boolean>} 本次是否发生了内存同步。
    */
   async syncExternalWrites() {
@@ -597,20 +616,73 @@ export class MemoryNebulaServer {
       } catch {
         return false
       }
-      if (stamp === this.lastExternalStamp) return false
+      // watch 已确认有变化时，即使 stat 指纹恰好相同也强制同步一次
+      const forced = this.externalDirty === true
+      if (!forced && stamp === this.lastExternalStamp) return false
       this.lastExternalStamp = stamp
-      const result = this.engine.syncExternal()
-      if (result && result.changed) {
-        console.log(`[memory-nebula] external writes absorbed: reloaded=${result.reloaded === true}`)
-        // 外部改动不经过本进程的 remember()，图缓存与统计需要立刻重算，
-        // 否则面板即使收到 tick 也还是旧节点。
-        await this.engine.refreshStats().catch(() => {})
-        this.refreshGraph().catch(() => {})
-      }
-      return Boolean(result && result.changed)
+      this.externalDirty = false
+      return await this.absorbExternalWrites()
     } catch (error) {
       console.warn('[memory-nebula] external sync failed:', error.message)
       return false
+    }
+  }
+
+  /**
+   * 真正执行一次外部写入吸收，并在有变化时刷新统计与图。
+   * 由 stat 轮询和 fs.watch 两条路径共用，避免重复逻辑。
+   * @returns {Promise<boolean>} 是否发生了内存同步。
+   */
+  async absorbExternalWrites() {
+    const result = this.engine.syncExternal()
+    if (!result || !result.changed) return false
+    console.log(`[memory-nebula] external writes absorbed: reloaded=${result.reloaded === true}`)
+    // 外部改动不经过本进程的 remember()，图缓存与统计需要立刻重算，
+    // 否则面板即使收到 tick 也还是旧节点。
+    await this.engine.refreshStats().catch(() => {})
+    this.refreshGraph().catch(() => {})
+    return true
+  }
+
+  /**
+   * 挂上 fs.watch（仅 externalSync=watch 时）。监听数据目录而非单个文件：
+   * 有的编辑器/进程会先 rename 再重建文件，盯 inode 的 watcher 会失效。
+   * 事件只置脏标记并尽快触发一次同步，不做重活，避免阻塞事件循环。
+   */
+  startExternalWatch() {
+    if (this.cfg.externalSync !== 'watch' || this.externalWatcher) return
+    const dir = this.engine.cfg && this.engine.cfg.dataDir
+    if (!dir) return
+    try {
+      this.externalWatcher = fs.watch(dir, { persistent: false }, (_event, filename) => {
+        const name = String(filename || '')
+        if (name && !/^(nodes|edges)\.jsonl$/.test(name)) return
+        this.externalDirty = true
+        // 合并短时间内的一批写入事件，避免一次追加触发多次吸收
+        if (this.externalWatchTimer) return
+        this.externalWatchTimer = setTimeout(() => {
+          this.externalWatchTimer = null
+          this.syncExternalWrites().catch(() => {})
+        }, 120)
+        this.externalWatchTimer.unref?.()
+      })
+      this.externalWatcher.on('error', (error) => {
+        console.warn('[memory-nebula] external watch failed, stat polling continues:', error.message)
+        this.stopExternalWatch()
+      })
+      console.log(`[memory-nebula] external watch enabled on ${dir}`)
+    } catch (error) {
+      console.warn('[memory-nebula] cannot start external watch, stat polling continues:', error.message)
+      this.externalWatcher = null
+    }
+  }
+
+  /** 释放 fs.watch 与待触发的同步定时器。 */
+  stopExternalWatch() {
+    if (this.externalWatchTimer) { clearTimeout(this.externalWatchTimer); this.externalWatchTimer = null }
+    if (this.externalWatcher) {
+      try { this.externalWatcher.close() } catch { /* ignore */ }
+      this.externalWatcher = null
     }
   }
 
@@ -1436,6 +1508,7 @@ export class MemoryNebulaServer {
   stop() {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
+    this.stopExternalWatch()
     for (const client of this.clients) { try { client.end() } catch { /* ignore */ } }
     this.clients.clear()
     if (this.server) { try { this.server.close() } catch { /* ignore */ } this.server = null }

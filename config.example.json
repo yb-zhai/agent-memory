@@ -11,6 +11,7 @@
   "refreshMs": 1500,
   "graphRefreshMs": 60000,
   "requestTimeoutMs": 8000,
+  "externalSync": "stat",
   "recallTopK": 8,
   "budgetChars": 1400,
   "recallHook": true,
