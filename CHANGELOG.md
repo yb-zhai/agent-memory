@@ -10,6 +10,13 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.11.1](https://github.com/yb-zhai/agent-memory/compare/v2.11.0...v2.11.1) (2026-12-07)
+
+### Fixed
+
+* 面板不再「刷新或重开才看到新数据」：进程启动时把 `nodes.jsonl` 全量读进内存后就不再读盘，别的进程写入的记忆因此看不见。tick 现在先用 `stat` 比对大小与 mtime，有变化才按字节边界增量吸收（文件变小则全量重载），并立刻重算统计与图；空闲时不读盘，不会周期性重扫数十 MB 数据文件
+* README「架构」补充「工作原理」小节：被动注入 / 主动召回 / 物理归档三层，以及面板实时性的处理方式
+
 ## [2.11.0](https://github.com/yb-zhai/agent-memory/compare/v2.10.1...v2.11.0) (2026-12-07)
 
 ### Added

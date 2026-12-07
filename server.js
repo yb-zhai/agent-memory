@@ -241,6 +241,8 @@ export class MemoryNebulaServer {
     this.ready = false
     this.port = cfg.port
     this.clients = new Set()
+    // 上次观测到的数据文件「大小+mtime」指纹；tick 据此判断是否要吸收外部写入。
+    this.lastExternalStamp = null
     this.timer = null
     this.graph = { nodes: [], edges: [], rev: 0, sources: { local: 0, hindsight: 0 } }
     this.graphAt = 0
@@ -471,6 +473,11 @@ export class MemoryNebulaServer {
   }
 
   async tick() {
+    // 外部写入同步：别的进程（MCP / 另一个 DSH / 手工导入）往同一个数据目录追加了
+    // 记忆时，本进程的内存索引还停在启动时那一份，面板就会「怎么刷都不变」。
+    // 这里只做廉价的 stat 比对（不读文件），真有变化才走引擎的增量吸收；
+    // 不能无条件同步 —— nodes.jsonl 实测 20MB+，每 1.5s 重扫一遍会拖垮服务。
+    await this.syncExternalWrites()
     // 周期重探测 Hindsight：自动 local <-> hybrid 升降级（通用化，不依赖启动顺序）
     await this.engine.maybeRecheckHindsight(30000).catch(() => {})
     await this.engine.refreshStats()
@@ -566,6 +573,45 @@ export class MemoryNebulaServer {
     heartbeat.unref?.()
     const cleanup = () => { clearInterval(heartbeat); this.clients.delete(res) }
     req_on_close(res, cleanup)
+  }
+
+  /**
+   * 检测并吸收「别的进程写进同一数据目录」的记忆。
+   *
+   * 这里只做一次 stat（文件大小 + mtime），与上次记忆的值比对；没变化就直接返回，
+   * 不做任何读取。只有真的变了才交给引擎按字节边界做增量吸收。
+   * 不这么做的话，tick 每 1.5s 触发一次，面对 20MB+ 的 nodes.jsonl 会持续重扫。
+   * @returns {Promise<boolean>} 本次是否发生了内存同步。
+   */
+  async syncExternalWrites() {
+    try {
+      const dir = this.engine.cfg && this.engine.cfg.dataDir
+      if (!dir) return false
+      const nodesPath = path.join(dir, 'nodes.jsonl')
+      const edgesPath = path.join(dir, 'edges.jsonl')
+      let stamp
+      try {
+        const ns = fs.statSync(nodesPath)
+        const es = fs.statSync(edgesPath)
+        stamp = `${ns.size}:${ns.mtimeMs}:${es.size}:${es.mtimeMs}`
+      } catch {
+        return false
+      }
+      if (stamp === this.lastExternalStamp) return false
+      this.lastExternalStamp = stamp
+      const result = this.engine.syncExternal()
+      if (result && result.changed) {
+        console.log(`[memory-nebula] external writes absorbed: reloaded=${result.reloaded === true}`)
+        // 外部改动不经过本进程的 remember()，图缓存与统计需要立刻重算，
+        // 否则面板即使收到 tick 也还是旧节点。
+        await this.engine.refreshStats().catch(() => {})
+        this.refreshGraph().catch(() => {})
+      }
+      return Boolean(result && result.changed)
+    } catch (error) {
+      console.warn('[memory-nebula] external sync failed:', error.message)
+      return false
+    }
   }
 
   async handleRecall(url, res) {
