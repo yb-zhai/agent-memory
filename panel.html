@@ -244,6 +244,14 @@ function layout() {
   CTX = { x: mainX, y: bottom - ctxH, w: mainW, h: ctxH };
 }
 
+/* 星云的可视半径下限（面板比例口径）：动力学层很小时（图里只剩两三个种子、
+   根本没有休眠外壳），如果还按「节点自身的最大半径」算星云半径，落点圈会缩到
+   0.89 倍、跑到种子内侧，种子看着就像浮在星云上方。这里给一个面板比例兜底，
+   落点圈始终画在星云外沿，种子/1 跳/2 跳留在圈内。 */
+function cloudFloorR() {
+  return Math.min(NET.w, NET.h) * .34;
+}
+
 function fit() {
   const winW = Math.max(320, window.innerWidth), winH = Math.max(240, window.innerHeight);
   // 逻辑高度跟随窗口比例：不再固定 16:9，避免上下留黑边
@@ -826,20 +834,26 @@ function applyHops(seeds) {
     frontier = next;
     if (!frontier.length) break;
   }
-  // 点亮节点的最大基准半径：落点圈在 0.89·rMax，点亮节点必须留在它里面并留出间距
-  let baseMaxR = 1;
-  for (const n of nodes) {
-    const bx = (n.bx !== undefined ? n.bx : n.x), by = (n.by !== undefined ? n.by : n.y), bz = (n.bz !== undefined ? n.bz : n.z);
-    const r = Math.hypot(bx, by, bz);
-    if (r > baseMaxR) baseMaxR = r;
-  }
-  // 分带（相对基准半径）：种子最内、2 跳最外；上限 0.80 留出 0.09 与落点圈的间距。
+  // 分带（相对星云半径）：种子最内、2 跳最外；上限 0.80 留出 0.09 与落点圈的间距。
   const HOP_BAND = [[.32, .46], [.50, .64], [.66, .80]];
   for (const n of nodes) {
     n.hop = hop.has(n.id) ? hop.get(n.id) : 9;
     n.act = n.hop === 0 ? 1 : (n.hop < 9 ? Math.pow(.58, n.hop) : 0);
     // 先把上一轮的位移还原，再按本轮 hop 重算，避免多次召回累积漂移
     if (n.bx !== undefined) { n.x = n.bx; n.y = n.by; n.z = n.bz; }
+  }
+  // 星云半径：有休眠外壳就按外壳的最大基准半径；图很小（只剩种子、没有外壳）时按
+  // 面板比例兜底。口径必须和 drawBoardLinks 的落点圈一致 —— 以前统一用「所有节点的
+  // 最大半径」，只有 2 个种子时这个半径就是种子自己的半径，落点圈缩到 0.89 倍后反而
+  // 落在种子内侧，种子看起来浮在星云上方。
+  let cloudR = cloudFloorR();
+  for (const n of nodes) {
+    if (n.hop <= 2) continue;                       // 只用休眠外壳定半径
+    const bx = (n.bx !== undefined ? n.bx : n.x), by = (n.by !== undefined ? n.by : n.y), bz = (n.bz !== undefined ? n.bz : n.z);
+    const r = Math.hypot(bx, by, bz);
+    if (r > cloudR) cloudR = r;
+  }
+  for (const n of nodes) {
     if (n.hop > 2 || n.orphan) continue;
     // 以前是整体乘一个固定 pull（0.72/0.84/0.89）：同类节点本来挤在一处，乘完还是挤。
     // 现在按 hop 分带 + 每点确定性抖动（半径在带内随机、绕 z 轴小角度旋转），
@@ -847,7 +861,7 @@ function applyHops(seeds) {
     const band = HOP_BAND[n.hop];
     const h1 = (hash(n.id) % 1000) / 1000;
     const h2 = ((hash(n.id + '#a') >>> 3) % 1000) / 1000;
-    const rad = (band[0] + (band[1] - band[0]) * h1) * baseMaxR;
+    const rad = (band[0] + (band[1] - band[0]) * h1) * cloudR;
     const r0 = Math.hypot(n.x, n.y, n.z) || 1;
     const k = rad / r0;
     n.x *= k; n.y *= k; n.z *= k;
@@ -2319,8 +2333,15 @@ function drawBoardLinks(t) {
   // 落点优先吸到「休眠」节点上：点亮节点（hop 0/1/2）正被用户盯着看，
   // 连线头和彗尾粒子落上去会把它盖住。外圈壳层本来就是暗点，落上去几乎无损。
   // 外壳半径每帧只算一次：cloudEdgeF 一帧会被调用 20 多次，之前每次都重扫 28k 个点。
-  let rMaxAll = 1;
-  for (const p of PTS) { const r = Math.hypot(p.x - NET.cx, p.y - NET.cy); if (r > rMaxAll) rMaxAll = r; }
+  // 落点圈半径只由「休眠外壳」决定：点亮节点（种子/1 跳/2 跳）本来就被收在外壳内侧，
+  // 把它们算进来会让「只有几个种子」的图把圈缩到种子内侧（种子看着浮在星云上方）。
+  // 图很小、根本没有外壳时用面板比例兜底，圈仍然画在星云外沿。
+  let rMaxAll = cloudFloorR();
+  for (const p of PTS) {
+    if (p.hop <= 2) continue;
+    const r = Math.hypot(p.x - NET.cx, p.y - NET.cy);
+    if (r > rMaxAll) rMaxAll = r;
+  }
   const cloudEdgeF = (ideal, maxX) => {
     const rMax = rMaxAll;
     const rMin = rMax * .78;
@@ -2370,10 +2391,6 @@ function drawBoardLinks(t) {
     }
     return pts[pts.length - 1];
   };
-  const topEntry = (lk) => {
-    const x = clamp(lk.from.x, NET.x + 90, NET.x + NET.w * .62);
-    return cloudEdgeF({ x, y: NET.cy - Math.min(NET.w, NET.h) * .30 });
-  };
   const ctrlFor = (lk, b) => {
     const A = lk.from, off = lk.dir === 'in' ? 0 : 12;
     if (lk.side === 'L') {
@@ -2389,6 +2406,16 @@ function drawBoardLinks(t) {
       const c1 = { x: A.x - kx, y: A.y + (b.y - A.y) * .12 };
       const c2 = { x: b.x + kx2, y: b.y };
       return [c1, c2];
+    }
+    if (lk.side === 'P') {
+      // 检索层（右上方）→ 右侧落点：先沿着「检索层下沿 / 动力学层上沿」之间那条空档
+      // 往左走，到落点正上方再竖直落下来 —— 整条线都走在数据链/召回那几条连线的
+      // **上方**（至少 60px），不和它们交叉；竖直落点这一列上也没有别的落点。
+      const laneY = NET.y - 8;
+      return [
+        { x: A.x - (A.x - b.x) * .42, y: laneY },
+        { x: b.x, y: b.y - Math.max(30, (b.y - laneY) * .45) },
+      ];
     }
     const band = NET.y - 26 - off * .6;
     return [{ x: A.x + off * .3, y: band }, { x: b.x + off * .4, y: band }];
@@ -2426,6 +2453,13 @@ function drawBoardLinks(t) {
     (S.chainRows || []).forEach((row) => items.push({ y: row.y, kind: 'chain', col: row.col }));
     const nR = Math.min(((S.anim && S.anim.results) || []).length, CARD_COUNT);
     for (let i = 0; i < nR; i++) items.push({ y: cardMid(i), kind: 'recall', i, col: cardTint(i) });
+    // 检索层 RRF 的出口（命中卡片的产物 → 星云）也占一个右侧落点：它的源在四张
+    // 数据链卡的上方，按 y 排序后自然落在右侧落点圈的最上点 —— 不再从星云正上方
+    // 插进去（之前会插在最近的那颗种子上，种子和落点叠成一坨）。
+    const stg = S.stageRects || [];
+    if (stg.length === 4) {
+      items.push({ y: stg[3].y + stg[3].h, kind: 'pipe', col: C.amber });
+    }
     items.sort((p, q) => p.y - q.y);
     const n = items.length;
     const half = clamp((stepRad * Math.max(0, n - 1)) / 2, .12, 1.1);
@@ -2473,8 +2507,13 @@ function drawBoardLinks(t) {
     PIPE.push({ pts: [{ x: H.cx, y: H.top - 1 }, { x: H.cx, y: busA }, { x: R.cx - 22, y: busA }, { x: R.cx - 22, y: R.top - 1 }], col: C.violet });
     PIPE.push({ pts: [{ x: B.cx, y: B.top - 1 }, { x: B.cx, y: busB }, { x: R.cx, y: busB }, { x: R.cx, y: R.top - 1 }], col: C.lime });
     PIPE.push({ pts: [{ x: R.cx + 22, y: R.top - 1 }, { x: R.cx + 22, y: busB - 10 }, { x: B.cx + 22, y: busB - 10 }, { x: B.cx + 22, y: B.top - 1 }], col: C.amber });
-    // RRF → 星云（整条管线的出口）
-    LINKS.push({ from: { x: R.cx, y: R.bot }, col: C.amber, side: 'T', dir: 'in' });
+    // RRF → 星云（整条管线的出口）：落点并进右侧落点圈的最上点，和数据链/召回
+    // 共用同一套弧上排布；不再从星云正上方插进去盖在种子上。
+    const pipeIt = rightPlan.find((it) => it.kind === 'pipe');
+    LINKS.push({
+      from: { x: R.cx, y: R.bot }, col: C.amber, side: 'P', dir: 'in',
+      _target: arcAt(pipeIt ? pipeIt.theta : -.6),
+    });
   }
 
   // 星云 → 召回卡片：按**真实召回条数**连线（实线、粒子向内流；端点落在小卡左缘）
@@ -2632,8 +2671,7 @@ function drawBoardLinks(t) {
       ctx.rect(NET.cx, RET.y - 6, CHAIN_BOX.x + 15 - NET.cx, CTX.y - RET.y + 12);
       ctx.clip();
     }
-    let target = lk.side === 'T' ? topEntry(lk)
-      : (lk._target || cloudEdgeF(ringPoint(lk.theta), lk.side === 'L' ? NET.x + NET.w * .42 : undefined));
+    let target = lk._target || cloudEdgeF(ringPoint(lk.theta), lk.side === 'L' ? NET.x + NET.w * .42 : undefined);
     // 落点避让：与已有端点太近就沿圆周错开，避免叠成一条珠子（左栏 12 条已在上面排好序，不再二次挪动）
     let guard = 0;
     while (!lk._target && used.some(u => Math.hypot(u.x - target.x, u.y - target.y) < 11) && guard < 14) {

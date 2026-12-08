@@ -507,8 +507,9 @@ function registerMemoryTools(ctx, { cfg, baseForHook, hookLog }) {
       outputSchema: {
         type: 'object',
         additionalProperties: false,
+        required: ['id'],
         properties: {
-          id: { type: 'string', required: true },
+          id: { type: 'string' },
           deduped: { type: 'boolean' },
         },
       },
@@ -536,11 +537,11 @@ function registerMemoryTools(ctx, { cfg, baseForHook, hookLog }) {
       outputSchema: {
         type: 'object',
         additionalProperties: false,
+        required: ['count', 'items'],
         properties: {
-          count: { type: 'integer', required: true },
+          count: { type: 'integer' },
           items: {
             type: 'array',
-            required: true,
             items: {
               type: 'object',
               additionalProperties: false,
@@ -584,8 +585,9 @@ function registerMemoryTools(ctx, { cfg, baseForHook, hookLog }) {
       outputSchema: {
         type: 'object',
         additionalProperties: false,
+        required: ['ok'],
         properties: {
-          ok: { type: 'boolean', required: true },
+          ok: { type: 'boolean' },
           id: { type: 'string' },
           error: { type: 'string' },
         },
