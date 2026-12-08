@@ -10,6 +10,21 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.11.4](https://github.com/yb-zhai/agent-memory/compare/v2.11.3...v2.11.4) (2026-12-08)
+
+### Added
+
+* add self-hosted DSH market index ([8157f8f](https://github.com/yb-zhai/agent-memory/commit/8157f8fdd66c9d96bf7b709ca8944ab5796e98d3))
+
+### Fixed
+
+* correct tool outputSchema required and keep seeds inside nebula ([4098d4b](https://github.com/yb-zhai/agent-memory/commit/4098d4b99fdfba9c9faa85ff5b8842e3a2cf1063))
+* use reachable mirror for market index icon ([4eef44c](https://github.com/yb-zhai/agent-memory/commit/4eef44c00c340b82cd556e49655b5b2655637b95))
+
+### Docs
+
+* sync README version table to 2.11.3 ([9fd6e0e](https://github.com/yb-zhai/agent-memory/commit/9fd6e0e0d6e794b4297dc2df2b6ce8ad1cdd7c92))
+
 ## [2.11.3](https://github.com/yb-zhai/agent-memory/compare/v2.11.2...v2.11.3) (2026-12-07)
 
 ### Docs
