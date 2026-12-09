@@ -1153,12 +1153,48 @@ POST /task-contract  { "sessionId": "...", "text": "...", "turn": 1 }
 > 🕐 **此图是 2026-11-21 的历史版**（基线 v1.2.15，早于薄索引与 PII 脱敏）。
 > 当前实现见 [《10 条图文说明》](https://github.com/yb-zhai/agent-memory/blob/main/docs/10%E6%9D%A1%E5%9B%BE%E6%96%87%E8%AF%B4%E6%98%8E.html)（v2.2.0）。
 
+**横向紧凑版与上一版并列**（同一张架构的两种排布，便于对照）：
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<strong>历史版（2026-11-21）</strong><br>
+<img src="https://raw.githubusercontent.com/yb-zhai/agent-memory/main/docs/architecture-overview.png" alt="历史版架构图">
+</td>
+<td width="50%" valign="top">
+<strong>横向紧凑版（v2.11）</strong><br>
+<img src="https://raw.githubusercontent.com/yb-zhai/agent-memory/main/docs/architecture-compact.png" alt="横向紧凑版架构图">
+</td>
+</tr>
+</table>
+
+> 紧凑版把主链缩成一条从左到右的直线：查询 → 面板 → 服务 → 引擎 → 核心 → 四臂 → RRF → 输出；
+> 下方两条带分别是纯本地存储与可选的 Hindsight 增强 / 云端边界。
+
 ### 数据链全景 —— 两条写入链 + 两套召回，汇成同一份拼上下文
 
 ![数据链全景：两条写入链 + 两套召回](https://raw.githubusercontent.com/yb-zhai/agent-memory/main/docs/data-link.png)
 
 > 两图为可交互 SVG 源文件渲染，源码见 [docs/architecture-source.html](https://github.com/yb-zhai/agent-memory/blob/main/docs/architecture-source.html)。
 > 数字出处与**当时的代码**（v1.2.15）逐项核对过；若要对照当前实现，请看 [《10 条图文说明》](https://github.com/yb-zhai/agent-memory/blob/main/docs/10%E6%9D%A1%E5%9B%BE%E6%96%87%E8%AF%B4%E6%98%8E.html)。
+
+**横向紧凑版与上一版并列**（五阶段左→右：录入 → 抽取 → 存储 → 召回合并 → 输出）：
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<strong>历史版（2026-11-21）</strong><br>
+<img src="https://raw.githubusercontent.com/yb-zhai/agent-memory/main/docs/data-link.png" alt="历史版数据链全景">
+</td>
+<td width="50%" valign="top">
+<strong>横向紧凑版（v2.11）</strong><br>
+<img src="https://raw.githubusercontent.com/yb-zhai/agent-memory/main/docs/data-link-compact.png" alt="横向紧凑版数据链">
+</td>
+</tr>
+</table>
+
+> 紧凑版把两条写入链（`remember` 直写 nodes.jsonl / `retain` 经 Hindsight 抽取入库）
+> 与两套召回（本地四臂 / Hindsight 3 秒硬超时）放在同一行末端汇入 RRF。
 
 ### 工作原理：记忆怎么进、怎么出
 
