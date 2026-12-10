@@ -10,6 +10,18 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.11.5](https://github.com/yb-zhai/agent-memory/compare/v2.11.4...v2.11.5) (2026-12-10)
+
+### Fixed
+
+* 加 rrfFuse 开关 —— 把本地四臂与 Hindsight 真做排名合并（默认关） ([85e0035](https://github.com/yb-zhai/agent-memory/commit/85e0035932530eb272885fb5396a47a34d1410ab))
+
+### Docs
+
+* drop duplicated legacy diagrams, keep compact versions ([3e8703b](https://github.com/yb-zhai/agent-memory/commit/3e8703ba01bbf1e11f2868c293d338fb2d885dc4))
+* place compact architecture and data-link diagrams side by side ([c92d1e4](https://github.com/yb-zhai/agent-memory/commit/c92d1e4d19e0a28b1e18b5e8bf2bef6a9e845bb8))
+* sync README version table to 2.11.4 ([33f3d41](https://github.com/yb-zhai/agent-memory/commit/33f3d41f7c7176f9bb8f45b6d88ffb01951acdd7))
+
 ## [2.11.4](https://github.com/yb-zhai/agent-memory/compare/v2.11.3...v2.11.4) (2026-12-08)
 
 ### Added
