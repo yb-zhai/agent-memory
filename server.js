@@ -211,7 +211,9 @@ const STRATEGIES = ['lex', 'graph', 'hybrid']
 
 function normalizeStrategy(raw) {
   const s = String(raw || '').trim().toLowerCase()
-  return STRATEGIES.includes(s) ? s : 'hybrid'
+  // 默认走 lex（纯本地词法）：实测 hybrid 会等 Hindsight 合并，单次要 3s+；
+  // 需要 Hindsight 叠加时显式传 strategy=hybrid。
+  return STRATEGIES.includes(s) ? s : 'lex'
 }
 
 /** 把一条命中拼成人话解释：参与打分的因子 + 命中词 */

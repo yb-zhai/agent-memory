@@ -81,6 +81,34 @@
 #rc-panel select{background:rgba(3,8,13,.7);border:1px solid rgba(120,180,220,.2);color:#dbe7f3;
     border-radius:6px;padding:3px 6px;font-size:12px}
 #rc-panel .rc-hint{font-size:10px;color:#7d93a8;margin-top:6px;line-height:1.5}
+/* 底部独立召回窗：断网时手动输入查找本机记忆库（只走本地 /recall?strategy=lex，无网络请求） */
+#recall-dock{position:fixed;left:24px;right:24px;bottom:12px;z-index:130;display:flex;flex-direction:column;
+    max-height:38vh;background:rgba(7,13,21,.975);border:1px solid rgba(56,225,255,.28);border-radius:12px;
+    box-shadow:0 14px 40px rgba(0,0,0,.55);color:#cfe3f2;font-size:12px;overflow:hidden}
+#recall-dock.collapsed #recall-meta,#recall-dock.collapsed #recall-list{display:none}
+#recall-dock .rd-head{display:flex;align-items:center;gap:9px;padding:9px 12px;
+    border-bottom:1px solid rgba(120,180,220,.16);background:rgba(56,225,255,.05)}
+#recall-dock .rd-title{font-weight:600;color:#e8f6ff;white-space:nowrap}
+#recall-dock .rd-sub{font-size:10px;color:#6f879b;white-space:nowrap}
+#recall-dock .rd-q{flex:1;min-width:80px;background:rgba(3,8,13,.7);border:1px solid rgba(120,180,220,.22);
+    color:#dbe7f3;border-radius:8px;padding:6px 10px;font-size:12px;outline:none}
+#recall-dock .rd-q:focus{border-color:rgba(56,225,255,.55)}
+#recall-dock .rd-btn{background:rgba(56,225,255,.12);border:1px solid rgba(56,225,255,.45);color:#38e1ff;
+    border-radius:8px;padding:6px 12px;font-size:12px;cursor:pointer;white-space:nowrap}
+#recall-dock .rd-btn:hover{background:rgba(56,225,255,.22)}
+#recall-dock .rd-btn.ghost{background:transparent;border-color:rgba(120,180,220,.25);color:#9fb8cb}
+#recall-dock .rd-toggle{background:transparent;border:1px solid rgba(120,180,220,.25);color:#9fb8cb;
+    border-radius:8px;padding:6px 9px;font-size:11px;cursor:pointer}
+#recall-dock .rd-meta{padding:6px 12px 0;font-size:10.5px;color:#7d93a8}
+#recall-dock .rd-list{flex:1 1 auto;min-height:0;overflow:auto;padding:6px 12px 10px;display:flex;flex-direction:column;gap:6px}
+#recall-dock .rd-row{padding:7px 10px;border-radius:9px;background:rgba(10,16,26,.6);
+    border:1px solid rgba(125,180,255,.10);line-height:1.65}
+#recall-dock .rd-row .rd-k{font-size:10px;color:#38e1ff;margin-right:8px}
+#recall-dock .rd-row .rd-s{font-size:10px;color:#7d93a8;margin-right:8px}
+#recall-dock .rd-row .rd-t{display:block;margin-top:4px;color:#cfe3f2;white-space:pre-wrap;
+    word-break:break-word;font-size:11.5px}
+#recall-dock .rd-empty{color:#7d93a8;padding:10px 2px;line-height:1.7}
+#recall-dock .rd-warn{color:#fb7185}
 #hp-panel{display:none;position:fixed;right:18px;top:62px;width:420px;max-height:calc(100vh - 86px);overflow:auto;
   background:rgba(7,12,20,.985);border:1px solid rgba(56,225,255,.28);border-radius:12px;padding:14px;
   box-shadow:0 18px 48px rgba(0,0,0,.55);z-index:220;color:#cfe3f2;font-size:11px;line-height:1.6}
@@ -157,8 +185,8 @@
     <div id="rc-panel">
       <div class="rc-row"><label>召回策略</label>
         <select id="rc-strategy">
-          <option value="hybrid" selected>四臂融合（默认）</option>
-          <option value="lex">纯词法（精确匹配）</option>
+          <option value="lex" selected>纯词法（精确匹配 · 默认）</option>
+          <option value="hybrid">四臂融合（含 Hindsight，较慢）</option>
           <option value="graph">图权重加强</option>
         </select>
       </div>
@@ -178,6 +206,20 @@
   <div id="loading-sub">重建索引 · 连接 Hindsight</div>
 </div>
 <div id="wrap"><canvas id="c"></canvas></div>
+
+<!-- 底部独立召回窗：断网时手动输入查找本机记忆（不联网，只查本机 JSONL 记忆库） -->
+<div id="recall-dock">
+  <div class="rd-head">
+    <span class="rd-title">🔍 本地召回</span>
+    <span class="rd-sub">断网可用 · 只查本机记忆库</span>
+    <input id="recall-q" class="rd-q" type="text" placeholder="输入关键词查找资料，回车即可（纯本地，不联网）" spellcheck="false" autocomplete="off" />
+    <button id="recall-go" class="rd-btn" type="button">查找</button>
+    <button id="recall-clear" class="rd-btn ghost" type="button">清空</button>
+    <button id="recall-toggle" class="rd-toggle" type="button">收起</button>
+  </div>
+  <div id="recall-meta" class="rd-meta">本地词法检索 · 无网络请求</div>
+  <div id="recall-list" class="rd-list"><div class="rd-empty">输入关键词后回车：只查本机记忆库，断网也能用。</div></div>
+</div>
 <script>
 "use strict";
 /* ============================================================
@@ -2039,7 +2081,9 @@ function footer(t) {
   txt(msg, W - 24 - off, row2Y, MONO(400, 10.5), hexA(C.dim, .95));
   txt(msg, W - 24 - off + mw + 260, row2Y, MONO(400, 10.5), hexA(C.dim, .95));
   ctx.restore();
-  // ---------- 进度条：随机心电图（ECG） ----------
+  // 心跳线（ECG 进度条）已按用户要求移除（2026-12-13）：页脚只保留上面的滚动统计行。
+  return;
+  // ---------- 进度条：随机心电图（ECG） ----------（以下为死代码，保留便于回滚）
   {
     const bx = 24, bw = W - 48 - 34, by = H - 16;
 
@@ -2893,7 +2937,7 @@ async function runOneRecall(opts) {
     const head = ranked.slice(0, Math.max(1, Math.ceil(ranked.length / 2)));
     const q = head[(Math.random() * head.length) | 0];
     S.pendingAt = performance.now();
-    const strategy = (document.getElementById('rc-strategy') && document.getElementById('rc-strategy').value) || 'hybrid';
+    const strategy = (document.getElementById('rc-strategy') && document.getElementById('rc-strategy').value) || 'lex';
     S.lastRecallStrategy = strategy;
     const resp = await fetch('/recall?q=' + encodeURIComponent(q) + '&strategy=' + encodeURIComponent(strategy));
     if (!resp.ok) throw new Error(await resp.text());
@@ -3215,6 +3259,53 @@ if ($('rc-btn')) $('rc-btn').addEventListener('click', () => {
   if (!p) return;
   p.classList.toggle('open');
   if (p.classList.contains('open')) renderExplainList();
+});
+
+// ── 底部独立召回窗：断网时手动输入查找本机记忆（只调本地 /recall?strategy=lex，不联网）──
+const recallDock = $('recall-dock');
+const recallQ = $('recall-q');
+const recallList = $('recall-list');
+const recallMeta = $('recall-meta');
+function rdEsc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+async function runLocalRecall() {
+  const q = (recallQ && recallQ.value || '').trim();
+  if (!q) {
+    if (recallList) recallList.innerHTML = '<div class="rd-empty">输入关键词后回车：只查本机记忆库，断网也能用。</div>';
+    if (recallMeta) recallMeta.textContent = '本地词法检索 · 无网络请求';
+    return;
+  }
+  if (recallMeta) recallMeta.textContent = '查找中…（本地引擎）';
+  try {
+    const r = await fetch('/recall?q=' + encodeURIComponent(q) + '&strategy=lex&topK=20');
+    const j = await r.json();
+    if (!r.ok) throw new Error(j && j.error ? j.error : ('HTTP ' + r.status));
+    const items = Array.isArray(j.results) ? j.results : [];
+    if (recallMeta) recallMeta.textContent = `本地词法 · 命中 ${items.length} 条 · ${j.latency_ms == null ? '—' : j.latency_ms + ' ms'} · 无网络请求`;
+    if (!items.length) {
+      if (recallList) recallList.innerHTML = '<div class="rd-empty">没有找到与「' + rdEsc(q) + '」相关的本机记忆。</div>';
+      return;
+    }
+    if (recallList) recallList.innerHTML = '';
+    const frag = document.createDocumentFragment();
+    for (const it of items) {
+      const row = document.createElement('div'); row.className = 'rd-row';
+      const k = document.createElement('span'); k.className = 'rd-k'; k.textContent = '[' + (it.kind || '记忆') + ']';
+      const s = document.createElement('span'); s.className = 'rd-s'; s.textContent = 'score ' + (Number(it.score) || 0).toFixed(3);
+      const t = document.createElement('span'); t.className = 'rd-t'; t.textContent = String(it.text || '');
+      row.append(k, s, t); frag.appendChild(row);
+    }
+    recallList.appendChild(frag);
+  } catch (err) {
+    if (recallMeta) recallMeta.textContent = '本地服务不可用：' + err.message;
+    if (recallList) recallList.innerHTML = '<div class="rd-empty rd-warn">查找失败：' + rdEsc(err.message) + '</div>';
+  }
+}
+if (recallQ) recallQ.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); runLocalRecall(); } });
+if ($('recall-go')) $('recall-go').addEventListener('click', runLocalRecall);
+if ($('recall-clear')) $('recall-clear').addEventListener('click', () => { if (recallQ) { recallQ.value = ''; recallQ.focus(); } runLocalRecall(); });
+if ($('recall-toggle') && recallDock) $('recall-toggle').addEventListener('click', () => {
+  recallDock.classList.toggle('collapsed');
+  $('recall-toggle').textContent = recallDock.classList.contains('collapsed') ? '展开' : '收起';
 });
 
 // ── 健康报告：只读 /report，纯本地统计，不触发召回也不写库 ──
