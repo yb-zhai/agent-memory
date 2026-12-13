@@ -10,6 +10,21 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.11.6](https://github.com/yb-zhai/agent-memory/compare/v2.11.5...v2.11.6) (2026-12-13)
+
+### Fixed
+
+* **panel:** 默认召回走 lex，新增底部独立本地召回窗，移除心跳线 ([948b7e8](https://github.com/yb-zhai/agent-memory/commit/948b7e8d91efb8234b5e603484f6f9e3c54c4435))
+
+### Docs
+
+* sync README version table to 2.11.5 ([3feadbf](https://github.com/yb-zhai/agent-memory/commit/3feadbf0604e6d4b7d031637868bd390125ed55f))
+
+### Chore
+
+* **market:** add 2.11.4 and 2.11.5 to self-hosted index ([411212b](https://github.com/yb-zhai/agent-memory/commit/411212b040a7da778bb37a9721285ba7cd4a783e))
+* **release:** add nebula-memory-mcp 1.4.6 mcpb asset ([5e2ef4c](https://github.com/yb-zhai/agent-memory/commit/5e2ef4cddff57cf139e5d123edcd9d06a15f23b7))
+
 ## [2.11.5](https://github.com/yb-zhai/agent-memory/compare/v2.11.4...v2.11.5) (2026-12-10)
 
 ### Fixed
