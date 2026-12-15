@@ -188,8 +188,13 @@ if ($PreferSSH -and $SshHostIP) {
 }
 
 # 推送（判成败只看 $LASTEXITCODE，丢弃 stderr 避免 PS 5.1 伪 exit 1）
+# 注意：git push 成功也写 stderr（To github.com:... / Everything up-to-date），
+# EAP=Stop 会把它提升成终止错误 → 临时切 Continue，只信 $LASTEXITCODE（见 §一坑 3/4）。
+$oldEapPush = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
 & git push $targetRemote "$Branch" 2>$null
 $code = $LASTEXITCODE
+$ErrorActionPreference = $oldEapPush
 
 # 清理：恢复 remote URL + 清环境变量
 if ($Https -and $originalUrl) {
