@@ -171,6 +171,7 @@ export function apply(ctx) {
   const cfg = readConfig(home)
   const ports = candidatePorts(cfg.port)
   let activePort = null
+  let keepAliveMisses = 0
 
   // 过程级 Hook：
   // 1) 任务契约常驻：用户消息进入 turn 时写入，pre-step 检查是否被滑窗剪掉；
@@ -222,7 +223,11 @@ export function apply(ctx) {
     if (!port) return null
     // activePort 已由 ensure 探活成功：后续 capture 直接复用，失败时再重置重探。
     if (activePort) return activePort
-    if (await probe(port, 400)) { activePort = port; return port }
+    // sidecar 同步写盘/压缩时会短暂阻塞：探活给足 3 秒，失败再重试一次，
+    // 避免一次超时就判定「未就绪」。
+    if (await probe(port, 3000)) { activePort = port; keepAliveMisses = 0; return port }
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    if (await probe(port, 3000)) { activePort = port; keepAliveMisses = 0; return port }
     return null
   }
 
@@ -230,8 +235,14 @@ export function apply(ctx) {
   const startKeepAlive = () => {
     if (keepAliveTimer || (!contractOn && !recallOn)) return
     keepAliveTimer = setInterval(() => {
-      if (!activePort) return
-      sidecarRequest(activePort, '/ping', { timeoutMs: 1000 }).catch(() => { activePort = null })
+      const port = activePort
+      if (!port) return
+      // 单次超时不等于服务消失：连续 3 次失败才清缓存端口，避免忙时误判。
+      probe(port, 3000).then((ok) => {
+        if (ok) { keepAliveMisses = 0; return }
+        keepAliveMisses += 1
+        if (keepAliveMisses >= 3 && activePort === port) activePort = null
+      })
     }, 3000)
     keepAliveTimer.unref?.()
   }
@@ -389,7 +400,7 @@ export function apply(ctx) {
 
     const ensure = async () => {
       for (const port of ports) {
-        if (await probe(port)) { activePort = port; return }
+        if (await probe(port, 3000)) { activePort = port; keepAliveMisses = 0; return }
         if (cancelled) return
       }
 
