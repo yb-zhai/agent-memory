@@ -97,3 +97,4 @@ jobs:
           gh release create "$TAG" --title "$TITLE" --notes-file notes.md
 
 # 2026-12-13: 触发 v2.11.6 的 Release（本文件变更即触发一次）
+# 2026-12-17: 触发 v2.11.7 的 Release（本文件变更即触发一次）
