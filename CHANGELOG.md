@@ -10,6 +10,30 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.11.7](https://github.com/yb-zhai/agent-memory/compare/v2.11.6...v2.11.7) (2026-12-17)
+
+### Added
+
+* add cross-machine memory merge import script with idempotent dedup ([35aa22d](https://github.com/yb-zhai/agent-memory/commit/35aa22d106c348b27539d226ff9cfad84ef22e0e))
+
+### Fixed
+
+* **dsh:** 放宽 engines.dsh 上界以兼容 DSH 0.3.0-rc.3 ([b6ae3c0](https://github.com/yb-zhai/agent-memory/commit/b6ae3c01d0fa7eb6c5220e80d9520c86df6ad042))
+* **memory:** tick 仅在索引变脏时写入 index.json 快照 ([c1c57d5](https://github.com/yb-zhai/agent-memory/commit/c1c57d5ef7261e044acb0d84334523c3a7a224bd))
+* **memory:** 探活超时加固，忙时不再误报未就绪 ([e74e78c](https://github.com/yb-zhai/agent-memory/commit/e74e78cdb478b0620781f41919d0f81623d00f58))
+* avoid EAP=Stop turning successful git push into exit 1 ([a0472b8](https://github.com/yb-zhai/agent-memory/commit/a0472b8a888553fb8bef3a5dfce8d038b2bdcfbf))
+
+### Docs
+
+* sync README version table to 2.11.6 ([020e804](https://github.com/yb-zhai/agent-memory/commit/020e80466f328e81351019f7a7f32b3ac6a8dbae))
+* 增加面板底部本地召回（断网可用）说明与截图 ([96da2fe](https://github.com/yb-zhai/agent-memory/commit/96da2fe0a150a1dabcac9e9c4c01b8f792388749))
+
+### Chore
+
+* add push-to-yb-zhai helper scripts ([d70d99a](https://github.com/yb-zhai/agent-memory/commit/d70d99a015dfb096000d5cec02567bc04ca50f6a))
+* **ci:** trigger Release for v2.11.6 ([0e58c47](https://github.com/yb-zhai/agent-memory/commit/0e58c470af8170e59cdb140f128a8a868df9c0b2))
+* **market:** add 2.11.6 to self-hosted index ([3cbc242](https://github.com/yb-zhai/agent-memory/commit/3cbc2426b4e3f791bddc05891f6017840dd7552c))
+
 ## [2.11.6](https://github.com/yb-zhai/agent-memory/compare/v2.11.5...v2.11.6) (2026-12-13)
 
 ### Fixed
