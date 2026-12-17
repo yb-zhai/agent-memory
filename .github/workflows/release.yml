@@ -5,8 +5,8 @@ name: Release
 #
 # 2026-12-01: 标题取本版本节首条列表项（普通 fix 条目优先于 Docs）
 # 用法：
-#   - push 修改本文件：为「最新 tag」建 Release；已存在则只同步标题（不动正文）
-#   - 或 Actions 页面手动 dispatch，传 tag（如 v2.7.0）；已存在同样只同步标题
+#   - push 修改本文件：为「最新 tag」建 Release；已存在则标题与正文都从 CHANGELOG 同步
+#   - 或 Actions 页面手动 dispatch，传 tag（如 v2.7.0）；已存在同样同步标题与正文
 # npm publish 保持关闭（release-it 的 npm.publish=false，这里也不碰 npm）。
 
 on:
@@ -80,7 +80,7 @@ jobs:
           echo '--- title ---'
           cat title.txt
 
-      - name: 创建或同步 Release 标题（已存在则只改标题，不动正文）
+      - name: 创建或同步 Release（已存在则同步标题与正文）
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.notes.outputs.tag }}
@@ -88,8 +88,8 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$TAG" --json tagName >/dev/null 2>&1; then
-            echo "release $TAG 已存在，同步标题为：$TITLE"
-            gh release edit "$TAG" --title "$TITLE"
+            echo "release $TAG 已存在，同步标题与发布说明：$TITLE"
+            gh release edit "$TAG" --title "$TITLE" --notes-file notes.md
             echo "--- 同步后 ---"
             gh release view "$TAG" --json name -q '"name=" + .name'
             exit 0
