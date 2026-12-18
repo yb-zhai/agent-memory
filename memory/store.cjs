@@ -75,6 +75,9 @@ const KIND_SET = new Set([...Object.values(MEM_KIND), SUMMARY_KIND]);
 const DAY_MS = 86400000;
 const MAX_TEXT = 2000; // 单条记忆正文上限（字符）
 const MAX_TAGS = 16;
+// 原文位点缓存（LRU）总字节上限。_textCache 是节点级热点一级缓存，
+// 这里是实例级二级缓存，按不可变文件位点 `${off}:${len}` 索引。
+const TEXT_LRU_BYTES = 20 * 1024 * 1024;
 
 /** 全部可调的打分 / 行为参数（构造时用 options 覆盖，或直接传同名字段） */
 const DEFAULTS = {
@@ -752,6 +755,11 @@ class NebulaMemory {
     this._initPromise = null;
     this._closed = false;
 
+    // —— 原文位点缓存（LRU，二级；_textCache 仍是节点级热点一级）——
+    /** @type {Map<string, string>} key = `${off}:${len}`，插入顺序即访问顺序（最旧在前） */
+    this._textLru = new Map();
+    this._textLruBytes = 0;
+
     // —— 薄索引状态 ——
     /** 本次 init 是否走了薄索引路径（决定 text 是懒加载还是已在内存） */
     this._thin = false;
@@ -1383,6 +1391,7 @@ class NebulaMemory {
 
   /** 文件被别的进程压缩/重写过（字节变少）→ 偏移全失效，全量重载 */
   _reloadFromDisk() {
+    this._clearTextLru(); // 文件被重写，旧位点缓存全部失效
     this._thin = false;
     this._loadNodes();
     this._loadEdges();
@@ -2583,12 +2592,23 @@ class NebulaMemory {
 
   /**
    * 按字节区间读一行原文。失败返回空串——记忆读盘失败不应该让召回整体报错。
+   * 实例级 LRU（二级）包在最外层：key 用不可变文件位点而非 node id，
+   * 因为 id 会被 _adopt/压缩复用，位点才是这段文本的唯一身份。
    * @param {number} off
    * @param {number} len
    * @returns {string}
    */
   _readTextAt(off, len) {
     if (!Number.isFinite(off) || !Number.isFinite(len) || off < 0 || len <= 0) return '';
+    // —— LRU 命中：返回值并抬到最近使用端 ——
+    const key = `${off}:${len}`;
+    const lru = this._textLru;
+    if (lru && lru.has(key)) {
+      const hit = lru.get(key);
+      lru.delete(key);
+      lru.set(key, hit);
+      return hit;
+    }
     let buf;
     try {
       const fd = fs.openSync(this.fileNodes, 'r');
@@ -2605,10 +2625,32 @@ class NebulaMemory {
     }
     try {
       const rec = JSON.parse(buf.toString('utf8'));
-      return cleanText(rec && typeof rec.text === 'string' ? rec.text : '').slice(0, MAX_TEXT);
+      const text = cleanText(rec && typeof rec.text === 'string' ? rec.text : '').slice(0, MAX_TEXT);
+      // —— LRU 回填：按 value 字节累计，超预算淘汰最旧 ——
+      if (lru && text) {
+        const bytes = Buffer.byteLength(text, 'utf8');
+        if (bytes <= TEXT_LRU_BYTES) {
+          lru.set(key, text);
+          this._textLruBytes += bytes;
+          while (this._textLruBytes > TEXT_LRU_BYTES && lru.size) {
+            const oldestKey = lru.keys().next().value;
+            const oldest = lru.get(oldestKey);
+            lru.delete(oldestKey);
+            this._textLruBytes -= Buffer.byteLength(oldest, 'utf8');
+          }
+        }
+      }
+      return text;
     } catch {
       return '';
     }
+  }
+
+  /** 清空原文位点 LRU（压缩/外部重写/全量回填后调用，位点已失效或缓存无意义） */
+  _clearTextLru() {
+    if (!this._textLru) return;
+    this._textLru.clear();
+    this._textLruBytes = 0;
   }
 
   /**
@@ -2618,6 +2660,7 @@ class NebulaMemory {
    */
   _hydrateAll() {
     if (!this._thin) return 0;
+    this._clearTextLru(); // 全量回填后 text 已在节点内存里，位点缓存无意义
     // 只处理真正「惰性」的节点：全量加载模式下节点本来就有 text，不该再读一遍盘
     let lazy = 0;
     for (const n of this.nodes.values()) {
@@ -3119,6 +3162,7 @@ class NebulaMemory {
   _maybeCompact() {
     const nodeLimit = Math.max(200, Math.floor(this.nodes.size * this.opts.compactionRatio));
     if (this._compactNodesNow || this._nodeLines > nodeLimit) {
+      this._clearTextLru(); // 即将重写 nodes.jsonl，所有位点失效
       // 压缩要写完整正文：薄索引模式下先把原文一次性读回（单次顺序读），
       // 否则 _publicNode 会逐条触发 pread，几千个节点就是几千次磁盘寻道。
       if (this._thin) this._hydrateAll();
