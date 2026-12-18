@@ -1417,6 +1417,7 @@ class NebulaMemory {
     });
     const profBoost = profileRecall.boostPersonalQuery(this, qAfterTypo, {
       enabled: options.profileBoost !== false,
+      agentId: options.agentId,
     });
     const extraTokens = [...synExpand.expansions, ...profBoost.tokens];
     const qEffective = extraTokens.length ? (qAfterTypo + ' ' + extraTokens.join(' ')) : qAfterTypo;
@@ -1452,6 +1453,7 @@ class NebulaMemory {
     for (const id of cand) {
       const node = this.nodes.get(id);
       if (!node) continue;
+      if (!recallArms.visibleTo(node, options)) continue; // scope 隔离（老路径）
       if (kinds && !kinds.includes(node.kind)) continue;
       if (options.tag && !node.tags.includes(options.tag)) continue;
       if (!includeArchived && node.archived) continue;
@@ -1893,6 +1895,7 @@ class NebulaMemory {
       includeArchived,
       includeDormant,
       includeSuperseded: options.includeSuperseded === true,
+      agentId: options.agentId,
       mmrLambda: num(options.mmrLambda, this.opts.mmrLambda),
       mmrThreshold: num(options.mmrThreshold, this.opts.mmrThreshold),
     });
@@ -2312,6 +2315,9 @@ class NebulaMemory {
       act: clamp01(num(raw.act, 0)),
       actAt: Number.isFinite(raw.actAt) ? Number(raw.actAt) : 0,
       deleted: false,
+      // scope 隔离：老数据缺省 shared；private 仅同 agentId 可见
+      scope: raw.scope === 'private' ? 'private' : 'shared',
+      agentId: typeof raw.agentId === 'string' ? raw.agentId : undefined,
       _tf: null,
     };
   }
@@ -2500,6 +2506,9 @@ class NebulaMemory {
         deleted: false,
         // 向量不是每库都有（本机为 0），有才带上，避免持久化后再写回时丢字段
         vec: Array.isArray(rec[20]) ? rec[20] : undefined,
+        // scope 隔离：索引 21/22 是后加字段，老索引（长度 21）缺省 shared
+        scope: rec[21] === 1 ? 'private' : 'shared',
+        agentId: typeof rec[22] === 'string' && rec[22] ? rec[22] : undefined,
         _tf: null,
       };
       const off = num(rec[17], -1);
@@ -2765,6 +2774,8 @@ class NebulaMemory {
         Number.isFinite(n._len) ? n._len : -1,
         tfPairs,
         n.vec && n.vec.length ? n.vec : 0,
+        n.scope === 'private' ? 1 : 0, // 21: scope（1=private，缺省/0=shared）
+        n.agentId || '', // 22: agentId（老索引无此位，读侧缺省 shared/undefined）
       ]);
     }
     const edges = [];
@@ -2881,6 +2892,9 @@ class NebulaMemory {
     }
     if (n.vec) rec.vec = n.vec;
     if (n.createdAt) rec.createdAt = n.createdAt;
+    // scope 隔离：只落非默认值，老库/老工具读起来无感
+    if (n.scope === 'private') rec.scope = 'private';
+    if (n.agentId) rec.agentId = n.agentId;
     if (n.deleted) {
       rec.deleted = true;
       rec.deletedAt = n.deletedAt || Date.now();
@@ -3353,6 +3367,11 @@ class NebulaMemory {
     for (const id of cand) {
       const n = this.nodes.get(id);
       if (!n || n.kind !== rec.kind) continue;
+      // scope 隔离：private 记忆不与其它 agent 的 private/shared 记忆合并；
+      // 新写入为 shared 时也不吸收 private 节点（否则等于跨 agent 泄露）。
+      if (n.scope === 'private' || rec.scope === 'private') {
+        if (n.scope !== rec.scope || n.agentId !== rec.agentId) continue;
+      }
       const lenOld = n.text ? n.text.length : 0;
       if (Math.max(lenOld, lenNew) > 60 && Math.abs(lenOld - lenNew) > Math.max(30, 0.5 * Math.max(lenOld, lenNew))) continue;
       const sim = this._tfidfCosinePair(rec._tf, n._tf);
@@ -3436,6 +3455,9 @@ class NebulaMemory {
       actAt: 0,
       createdAt: now,
       deleted: false,
+      // scope 隔离：默认 shared；private 记忆只对同 agentId 可见
+      scope: input.scope === 'private' ? 'private' : 'shared',
+      agentId: typeof input.agentId === 'string' && input.agentId ? input.agentId : undefined,
       _tf: null,
     };
     // 脱敏审计痕迹：只记录类型，不记录原值（便于「这条被改过什么」可追溯）
