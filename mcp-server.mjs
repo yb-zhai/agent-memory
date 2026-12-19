@@ -122,6 +122,24 @@ function send(msg) {
 function ok(id, result) { send({ jsonrpc: '2.0', id, result }) }
 function err(id, code, message) { send({ jsonrpc: '2.0', id, error: { code, message } }) }
 
+/**
+ * 进度通知（无 id）。仅当客户端在 tools/call 的 params._meta.progressToken 里
+ * 显式传了 token 时才发；没有 token 时调用方不会调用本函数，行为与旧版完全一致。
+ * 遵循 MCP 的 notifications/progress 约定（progressToken 放在 params 内）。
+ */
+function sendProgress(progressToken, progress, total, message) {
+  send({
+    jsonrpc: '2.0',
+    method: 'notifications/progress',
+    params: {
+      progressToken,
+      progress,
+      ...(total != null ? { total } : {}),
+      ...(message != null ? { message } : {}),
+    },
+  })
+}
+
 // ── MCP 工具定义 ─────────────────────────────────────────────────────────
 const TOOLS = [
   {
@@ -221,7 +239,7 @@ function explainLine(h, i) {
   ].join('\n')
 }
 
-async function callTool(name, args, defaultMem) {
+async function callTool(name, args, defaultMem, onProgress) {
   const ns = normalizeNamespace(args.namespace)
   const mem = ns == null ? defaultMem : await getMemory(ns)
   switch (name) {
@@ -241,6 +259,15 @@ async function callTool(name, args, defaultMem) {
       const strategy = normalizeStrategy(args.strategy)
       const explain = args.explain === true
       const hits = await mem.recall(query, { limit, strategy, debug: explain })
+      // 进度通知：仅当客户端传了 progressToken（onProgress 存在）时分批发出。
+      // 没有 token 时此块完全不执行，返回内容与旧版逐字一致。
+      if (onProgress && hits.length) {
+        const BATCH = 2
+        for (let i = 0; i < hits.length; i += BATCH) {
+          onProgress(Math.min(i + BATCH, hits.length), hits.length, 'recall')
+          if (i + BATCH < hits.length) await new Promise((r) => setImmediate(r))
+        }
+      }
       if (!hits.length) return { content: [{ type: 'text', text: '(无匹配记忆)' }] }
       if (explain) {
         const payload = hits.map((h) => ({
@@ -343,8 +370,14 @@ async function main() {
           ok(id, { tools: TOOLS })
           break
         case 'tools/call': {
-          const { name, arguments: args } = params || {}
-          const result = await callTool(name, args || {}, defaultMem)
+          const { name, arguments: args, _meta } = params || {}
+          // 仅当客户端显式给了 progressToken 才构造进度回调；否则传 undefined，
+          // callTool 内所有 progress 分支都不执行，行为与旧版一致。
+          const progressToken = _meta && _meta.progressToken
+          const onProgress = (progressToken != null)
+            ? (progress, total, message) => sendProgress(progressToken, progress, total, message)
+            : undefined
+          const result = await callTool(name, args || {}, defaultMem, onProgress)
           ok(id, result)
           break
         }

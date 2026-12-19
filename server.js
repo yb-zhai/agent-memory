@@ -840,6 +840,67 @@ export class MemoryNebulaServer {
     })
   }
 
+  /**
+   * 流式召回（专用路由，不动 /recall 与面板）：SSE 分批推送 fragments。
+   *
+   * 与 /recall 的区别：/recall 一次性 JSON + broadcast 给面板；这里先发首批 Top3
+   * 降低 TTFT，再分批把剩余片段推出去。纯新增，不触碰 lastRecall/broadcast，
+   * 因此非流式客户端与面板行为完全不变。
+   *
+   * 事件流（text/event-stream）：
+   *   data: {"type":"meta","query":...,"total":N,"ttft_ms":X}
+   *   data: {"type":"batch","index":0,"items":[...]}   // 首批含最多 3 条
+   *   data: {"type":"batch","index":1,"items":[...]}
+   *   data: {"type":"done","total":N,"latency_ms":X}
+   */
+  async handleRecallStream(url, res) {
+    const query = String(url.searchParams.get('q') || '').trim()
+    if (!query) { sendJson(res, 400, { error: 'missing q' }); return }
+    const mem = this.engine?.local?.mem
+    if (!mem) { sendJson(res, 503, { error: '本地引擎未就绪' }); return }
+    const topK = Math.max(1, Math.min(30, Number(url.searchParams.get('topK')) || 8))
+    const budgetChars = Math.max(200, Math.min(4000, Number(url.searchParams.get('budgetChars')) || 1400))
+    const started = Date.now()
+
+    res.writeHead(200, {
+      ...CORS,
+      'content-type': 'text/event-stream; charset=utf-8',
+      'connection': 'keep-alive',
+      'cache-control': 'no-cache',
+      'x-accel-buffering': 'no',
+    })
+    const emit = (obj) => { try { res.write(`data: ${JSON.stringify(obj)}\n\n`) } catch { /* 客户端断开 */ } }
+    let closed = false
+    req_on_close(res, () => { closed = true })
+
+    try {
+      const result = await mem.recallFragments(query, { topK, budgetChars, trackAccess: true })
+      const frags = (result.fragments || []).map((f) => ({
+        id: f.id,
+        text: String(f.text || ''),
+        kind: f.kind || '',
+        layer: f.layer || '',
+        score: Number(f.score) || 0,
+      }))
+      const ttft = Date.now() - started
+      emit({ type: 'meta', query, total: frags.length, ttft_ms: ttft })
+
+      // 首批最多 3 条尽快推出；其余每批 3 条，批间让出事件循环。
+      const BATCH = 3
+      for (let i = 0; i < frags.length && !closed; i += BATCH) {
+        emit({ type: 'batch', index: i / BATCH, items: frags.slice(i, i + BATCH) })
+        if (i + BATCH < frags.length) await new Promise((r) => setImmediate(r))
+      }
+      if (!closed) {
+        emit({ type: 'done', total: frags.length, latency_ms: Date.now() - started, text: String(result.text || '') })
+      }
+    } catch (error) {
+      emit({ type: 'error', error: error.message })
+    } finally {
+      try { res.end() } catch { /* ignore */ }
+    }
+  }
+
   /** 按单臂策略召回（lex / graph）：结果形状对齐 fragments，供面板直接消费。 */
   async handleStrategyRecall(query, strategy, res) {
     const local = this.engine && this.engine.local
@@ -1196,6 +1257,7 @@ export class MemoryNebulaServer {
       return
     }
     if (pathname === '/events') { this.serveEvents(res); return }
+    if (pathname === '/recall-stream') { await this.handleRecallStream(url, res); return }
     if (pathname === '/recall') { await this.handleRecall(url, res); return }
     if (pathname === '/recall-context') {
       // 过程级 Hook 用的轻量本地召回：不叠加 Hindsight，不返回面板轨迹。
