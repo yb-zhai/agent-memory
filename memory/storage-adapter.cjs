@@ -139,6 +139,15 @@ class FileStorageAdapter {
     atomicWrite(this.snapshotFile, JSON.stringify(payload));
   }
 
+  readSnapshot() {
+    try { return JSON.parse(fs.readFileSync(this.snapshotFile, 'utf8')) } catch { return null }
+  }
+
+  /** 文件后端：用 nodes.jsonl 的字节数当版本，供外部写入轮询。 */
+  version() {
+    try { return fs.statSync(this.nodesFile).size } catch { return 0 }
+  }
+
   close() { /* 无持久句柄 */ }
 }
 
@@ -198,6 +207,16 @@ class SqliteStorageAdapter {
 
   writeSnapshot(payload) {
     this.db.prepare('INSERT OR REPLACE INTO blobs(name,data) VALUES(?,?)').run('snapshot', JSON.stringify(payload));
+  }
+
+  readSnapshot() {
+    const row = this.db.prepare('SELECT data FROM blobs WHERE name=?').get('snapshot');
+    return row ? JSON.parse(row.data) : null;
+  }
+
+  /** sqlite 版本：用 PRAGMA data_version（同连接的外部写入计数）。 */
+  version() {
+    try { return Number(this.db.prepare('PRAGMA data_version').get().data_version) || 0 } catch { return 0 }
   }
 
   close() {

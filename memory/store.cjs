@@ -47,6 +47,8 @@ const conflict = require('./conflict.cjs');
 const pinyin = require('./pinyin.cjs');
 // 异步落盘门面（常驻 worker）：仅新增能力，原有同步 atomicWrite 路径逐字不变。
 const { AsyncAtomicWriter } = require('./async-writer.cjs');
+// 可选存储后端（默认 file 路径完全不依赖本模块；sqlite 才动态加载 adapter）。
+const storageAdapter = require('./storage-adapter.cjs');
 
 const { LAYER, EDGE_KIND, SUMMARY_KIND } = dynamics;
 
@@ -712,6 +714,13 @@ class NebulaMemory {
     this.fileThin = path.join(this.dir, 'index.thin.json');
     this.fileTrace = path.join(this.dir, 'trace.jsonl');
 
+    // 可选存储后端：默认 file（主路径一行不动）；sqlite 走独立模式。
+    this._backend = options.backend || 'file';
+    this._storage = null; // init 时按需创建
+    if (!['file', 'sqlite'].includes(this._backend)) {
+      throw new TypeError(`memory: 未知 backend "${this._backend}"（支持 file | sqlite）`);
+    }
+
     this.opts = { ...DEFAULTS, ...(options.options || {}) };
     // 允许在顶层直接覆盖常用参数，写起来更顺手
     for (const k of Object.keys(DEFAULTS)) {
@@ -821,6 +830,72 @@ class NebulaMemory {
     if (this._initPromise) return this._initPromise;
     this._initPromise = (async () => {
       fs.mkdirSync(this.dir, { recursive: true });
+
+      // —— 可选后端分流（默认 file 路径：以下整段不执行，行为逐字不变）——
+      if (this._backend === 'sqlite') {
+        // 硬约束：混跑/回落一律拒绝，绝不"写了 sqlite 却读不到"。
+        // 1) 同目录已有非空 nodes.jsonl（文件后端数据）→ 拒绝，避免两套数据歧义。
+        let fileBytes = 0;
+        try { fileBytes = fs.statSync(this.fileNodes).size } catch { /* 不存在 */ }
+        if (fileBytes > 0) {
+          throw new Error(
+            `memory backend=sqlite: 目录已存在非空 nodes.jsonl（文件后端数据，${fileBytes} 字节）。` +
+            `拒绝混跑，请用空目录或迁移后再开 sqlite。`
+          );
+        }
+        // 2) node:sqlite 不可用（Node<22.5 / 模块缺失）→ 直接报错，不静默回落 file。
+        let DatabaseSync;
+        try {
+          const mod = await import('node:sqlite');
+          if (typeof mod.DatabaseSync !== 'function') throw new Error('node:sqlite 无 DatabaseSync');
+          DatabaseSync = mod.DatabaseSync;
+        } catch (err) {
+          throw new Error(
+            `memory backend=sqlite: node:sqlite 不可用（${err.message}）。` +
+            `需要 Node>=22.5；不会静默回落 file，以免写入后读不到。`
+          );
+        }
+        this._storage = new storageAdapter.SqliteStorageAdapter(this.dir, DatabaseSync);
+        this._log('info', `backend=sqlite: ${this.dir}`);
+        // sqlite 模式：加载全部节点/边到内存（KV 整表读本就快），禁用薄索引与位点懒加载。
+        const recs = this._storage.readNodes();
+        for (const raw of recs) {
+          if (!raw || raw.id == null || typeof raw.text !== 'string') continue;
+          const id = String(raw.id);
+          this._raw.set(id, raw);
+          if (raw.deleted) continue;
+          const node = this._adopt(raw);
+          if (node) this.nodes.set(id, node);
+        }
+        this._nodeLines = recs.length;
+        this._nodeBytes = 0;
+        this._rawLoaded = true;
+        this._thin = false;
+        const edges = this._storage.readEdges();
+        for (const e of edges) {
+          const a = String(e.a == null ? e.source : e.a), b = String(e.b == null ? e.target : e.b);
+          if (!a || !b || a === b) continue;
+          const key = edgeKey(a < b ? a : b, a < b ? b : a);
+          if (e.deleted) { this.edgeMap.delete(key); continue; }
+          const lo = a < b ? a : b, hi = a < b ? b : a;
+          this.edgeMap.set(key, {
+            a: lo, b: hi,
+            w: clamp(num(e.w == null ? e.weight : e.w, 1), 0.01, 10),
+            kind: dynamics.isValidEdgeKind(e.kind) ? e.kind : EDGE_KIND.SEMANTIC,
+            lastFired: Number.isFinite(e.lastFired) ? e.lastFired : Number.isFinite(e.ts) ? e.ts : Date.now(),
+            fireCount: Number.isFinite(e.fireCount) ? e.fireCount : 1,
+          });
+        }
+        this._edgeLines = edges.length;
+        this._rebuildDerived();
+        const snap = this._storage.readSnapshot();
+        if (snap) this._indexMeta = snap;
+        this._ready = true;
+        this._scheduleAutoCompact();
+        this._log('info', `backend=sqlite ready: nodes=${this.nodes.size} edges=${this.edgeMap.size}`);
+        return this;
+      }
+
       // 回收上次未及清理的原子写临时文件（崩溃/重启会留下 0 字节残壳）
       try {
         const swept = cleanupStaleTmpFiles(this.dir);
@@ -928,6 +1003,10 @@ class NebulaMemory {
     if (this._asyncWriter) {
       try { this._asyncWriter.close() } catch { /* ignore */ }
       this._asyncWriter = null;
+    }
+    if (this._storage) {
+      try { this._storage.close() } catch { /* ignore */ }
+      this._storage = null;
     }
     this._ready = false;
     this._closed = true;
@@ -1378,6 +1457,7 @@ class NebulaMemory {
    * @returns {{changed:boolean, reloaded?:boolean}}
    */
   _syncExternalAppends() {
+    if (this._backend === 'sqlite') return { changed: false }; // sqlite 无 JSONL 外部追加
     if (!this._ready) return { changed: false };
     const nodeSize = fileBytes(this.fileNodes);
     const edgeSize = fileBytes(this.fileEdges);
@@ -2919,6 +2999,7 @@ class NebulaMemory {
   }
 
   _writeThinIndex() {
+    if (this._backend === 'sqlite') return; // sqlite 无字节位点，薄索引无意义；数据已在 KV
     if (this._sawExternalAppend) {
       // 本实例的 nodes 视图缺了别人写的行，写出去就是「大小对、行数少」的假索引。
       // 放弃写：让磁盘上那份旧索引继续失效，下一个进程会全量重建（慢一次，但数据不丢）。
@@ -3023,6 +3104,13 @@ class NebulaMemory {
 
   _appendNode(n) {
     const rec = this._publicNode(n);
+    if (this._backend === 'sqlite') {
+      this._storage.appendNode(rec);
+      this._raw.set(n.id, rec);
+      this._nodeLines++;
+      this._writesSinceIndex++;
+      return;
+    }
     // 写之前先看：文件比我以为的长 → 别的进程追加过，我的视图已经不全
     if (this._nodeBytes > 0 && fileBytes(this.fileNodes) !== this._nodeBytes) this._sawExternalAppend = true;
     const pos = appendLine(this.fileNodes, rec);
@@ -3062,6 +3150,12 @@ class NebulaMemory {
 
   /** 追加一行边记录（同一对端点后写覆盖先写） */
   _saveEdge(edge) {
+    if (this._backend === 'sqlite') {
+      this._storage.appendEdge({ ...edge, ts: Date.now() });
+      this._edgeLines++;
+      this._writesSinceIndex++;
+      return;
+    }
     if (this._edgeBytes > 0 && fileBytes(this.fileEdges) !== this._edgeBytes) this._sawExternalAppend = true;
     const pos = appendLine(this.fileEdges, { ...edge, ts: Date.now() });
     if (pos) this._edgeBytes = pos.end;
@@ -3085,6 +3179,12 @@ class NebulaMemory {
     if (ma) ma.delete(edge.b);
     const mb = this.adj.get(edge.b);
     if (mb) mb.delete(edge.a);
+    if (this._backend === 'sqlite') {
+      this._storage.appendEdge({ a: edge.a, b: edge.b, deleted: true, ts: Date.now() });
+      this._edgeLines++;
+      this._writesSinceIndex++;
+      return;
+    }
     const pos = appendLine(this.fileEdges, { a: edge.a, b: edge.b, deleted: true, ts: Date.now() });
     if (pos) this._edgeBytes = pos.end;
     this._edgeLines++;
@@ -3265,6 +3365,12 @@ class NebulaMemory {
 
   _writeIndexSnapshot() {
     const payload = this._buildIndexSnapshotPayload();
+    if (this._backend === 'sqlite') {
+      this._storage.writeSnapshot(payload);
+      this._indexDirty = false;
+      this._writesSinceIndex = 0;
+      return;
+    }
     atomicWrite(this.fileIndex, JSON.stringify(payload));
     this._indexDirty = false;
     this._writesSinceIndex = 0;
@@ -3298,6 +3404,7 @@ class NebulaMemory {
   }
 
   _maybeCompact() {
+    if (this._backend === 'sqlite') return; // sqlite 覆盖写天然无追加历史，无需压缩
     const nodeLimit = Math.max(200, Math.floor(this.nodes.size * this.opts.compactionRatio));
     if (this._compactNodesNow || this._nodeLines > nodeLimit) {
       this._clearTextLru(); // 即将重写 nodes.jsonl，所有位点失效
