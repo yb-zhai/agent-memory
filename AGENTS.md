@@ -71,6 +71,26 @@ npm run check:encoding:all      # BOM + 仓库内行尾（严格）
   再动生产代码。证伪就如实记录并停止，不交付死开关、不硬上。**
   另外 A/B 对照只能切被测变量一个——同一实例/同一数据集，否则节点 id 变了会报假阳性。
 
+## 改完代码要让运行中的面板生效（Windows 本机部署）
+
+这个仓库的改动**不会自动进入运行中的面板**。本机有三层路径，别搞混：
+
+1. **开发仓库**：`D:\DSHN\agent-memory`（你改代码的地方）。
+2. **运行副本（权威源）**：`C:\Users\Administrator\.dsh\local-bundles\dsh-nebula-memory`
+   —— `profile/package.json` 用 `file:` 指向它。
+3. **pnpm 副本**：`C:\Users\Administrator\.dsh\profiles\desktop\node_modules\dsh-nebula-memory`
+   —— `file:` 硬链接，覆盖已有文件会自动同步，但**新增文件不会**，需 `robocopy /E /XC /XN /XO` 补齐。
+
+记住两条铁律（血泪教训，详见 `docs/工程经验记录.md` 末两条）：
+
+- **重启 DSH 界面 ≠ 重启面板服务**。8898 是独立常驻子进程；旧进程可能成孤儿占着端口，
+  导致你改了代码、重启了界面，面板却一直显示旧版本。
+  判据：查 `Get-NetTCPConnection -LocalPort 8898` 的 `OwningProcess` 的
+  `CreationDate`，必须**晚于**你同步代码的时间。只有端口有响应不算数。
+  旧进程父进程已死（孤儿）时可安全 `Stop-Process`，DSH 看门狗会用新代码重生。
+- **别用文档/记忆里的旧路径瞎改**。任何部署路径先在本机 `Test-Path` 核实；
+  文档里 `E:/DSHN/build/...`、SOP 里的 node 路径都不是本机实际路径。
+
 ## 改动范围
 
 - 只改用户要求的部分，不顺手重构无关代码。
