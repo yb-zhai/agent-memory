@@ -1,4 +1,4 @@
-name: Release
+﻿name: Release
 
 # 用仓库自己的 GITHUB_TOKEN 创建 GitHub Release（本机没有可用的 API token，
 # 但 Actions 里的 token 有 contents:write）。发布说明从 CHANGELOG.md 对应版本节提取。
@@ -98,4 +98,4 @@ jobs:
 
 # 2026-12-13: 触发 v2.11.6 的 Release（本文件变更即触发一次）
 # 2026-12-17: 触发 v2.11.7 的 Release（本文件变更即触发一次）
-# 2026-12-19: 同步 v2.12.0 的 Release 正文（本文件变更即触发一次）
+# 2026-12-19: 同步 v2.12.0 的 Release 正文并精简标题（本文件变更即触发一次）
