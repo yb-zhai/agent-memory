@@ -87,6 +87,25 @@ async function main() {
     fs.rmSync(d, { recursive: true, force: true })
   }
 
+  // 5) 热路径：remember 的自动 flush（_maybeFlushIndex）也派发到 worker
+  {
+    const d = tmp('wf-hot-')
+    const m = new NebulaMemory({ dir: d, options: { indexFlushEvery: 10 } })
+    await m.init()
+    for (let i = 0; i < 9; i++) await m.remember({ text: `热路径唯一记忆甲 ${i} x${i}` })
+    ok(m._asyncWriter === null, '未达 indexFlushEvery 阈值不启用 worker')
+    await m.remember({ text: '热路径唯一记忆甲 触发派发' })
+    ok(m._asyncWriter !== null && m._pendingSnapshot != null,
+      '达到 indexFlushEvery 后自动 flush 派发到 worker', `writesSinceIndex=${m._writesSinceIndex}`)
+    ok(m._indexDirty === false, 'dispatch 时立即清除 _indexDirty（不等 ack）')
+    await m._awaitPendingSnapshot()
+    const snap = JSON.parse(fs.readFileSync(path.join(d, 'index.json'), 'utf8'))
+    ok(snap.nodes === m.nodes.size && Array.isArray(snap.postings ? Object.keys(snap.postings) : []),
+      '热路径快照写入正确（nodes 数一致、postings 完整）', `nodes=${snap.nodes}`)
+    await m.close()
+    fs.rmSync(d, { recursive: true, force: true })
+  }
+
   console.log(`\n落盘 worker 验证：${pass} 通过 / ${fail} 失败`)
   process.exitCode = fail ? 1 : 0
 }

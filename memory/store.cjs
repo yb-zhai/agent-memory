@@ -773,6 +773,8 @@ class NebulaMemory {
 
     // —— 异步落盘（新增能力；懒创建，只有调用 async API 时才启 worker）——
     this._asyncWriter = null;
+    // 热路径 index.json 快照派发到 worker 后的在途 promise（close 前等它落完）
+    this._pendingSnapshot = null;
 
     // —— 薄索引状态 ——
     /** 本次 init 是否走了薄索引路径（决定 text 是懒加载还是已在内存） */
@@ -987,6 +989,8 @@ class NebulaMemory {
     this._flushPending();
     this._maybeCompact();
     if (this._traceLines > num(this.opts.traceMax, 200)) this._compactTrace();
+    // 先等在途的热路径快照写盘完成，避免旧 worker 写入覆盖下面同步写的更新快照。
+    await this._awaitPendingSnapshot();
     // 快照/薄索引都是缓存，close 不能因为一次并发 rename 失败就抛异常：
     // 旧快照会在下次启动时因位点校验不符被重建，数据本身在 jsonl 里。
     try {
@@ -1088,6 +1092,7 @@ class NebulaMemory {
       this._compactNodesNow = true;
       this._maybeCompact();
       this._compactNodesNow = false;
+      await this._awaitPendingSnapshot();
       this._writeIndexSnapshot();
       this._writeThinIndex();
       result.compacted = true;
@@ -1096,6 +1101,7 @@ class NebulaMemory {
     if (!dryRun) {
       this._lastSleepAt = now;
       this._indexDirty = true;
+      await this._awaitPendingSnapshot();
       this._writeIndexSnapshot();
     }
     result.after = { nodes: this.nodes.size, edges: this.edgeMap.size };
@@ -1128,6 +1134,7 @@ class NebulaMemory {
     this._maybeCompact();
     this._compactNodesNow = false;
     if (this._traceLines > num(this.opts.traceMax, 200)) this._compactTrace();
+    await this._awaitPendingSnapshot();
     this._writeIndexSnapshot();
     this._writeThinIndex();
     const after = {
@@ -1225,26 +1232,9 @@ class NebulaMemory {
     this._thin = true;
   }
 
-  /** 异步写索引快照：payload 在主线程生成，写走 worker（meta 与同步版本一致）。 */
+  /** 异步写索引快照：payload 在主线程生成，写走 worker（状态在 dispatch 时更新）。 */
   async _writeIndexSnapshotAsync() {
-    const payload = this._buildIndexSnapshotPayload();
-    await this._getAsyncWriter().write(this.fileIndex, JSON.stringify(payload));
-    this._indexDirty = false;
-    this._writesSinceIndex = 0;
-    this._indexMeta = {
-      app: APP,
-      indexVersion: INDEX_VERSION,
-      builtAt: payload.builtAt,
-      nodes: payload.nodes,
-      edges: payload.edges,
-      tokens: payload.tokens,
-      trace: payload.trace,
-      traceSeq: payload.traceSeq,
-      recallTotal: payload.recallTotal,
-      lastConsolidateAt: payload.lastConsolidateAt,
-      lastTickAt: payload.lastTickAt,
-      lastSleepAt: payload.lastSleepAt,
-    };
+    await this._dispatchIndexSnapshot();
   }
 
   /**
@@ -1256,7 +1246,7 @@ class NebulaMemory {
     const ratio = num(this.opts.autoCompactRatio, 2.5);
     if (ratio <= 0) return; // 0 = 关闭
     if (this._nodeLines <= Math.max(200, this.nodes.size * ratio)) return;
-    this._autoCompactTimer = setTimeout(() => {
+    this._autoCompactTimer = setTimeout(async () => {
       this._autoCompactTimer = null;
       if (this._closed || !this._ready) return;
       try {
@@ -1265,6 +1255,7 @@ class NebulaMemory {
         this._maybeCompact();
         this._compactNodesNow = false;
         if (this._traceLines > num(this.opts.traceMax, 200)) this._compactTrace();
+        await this._awaitPendingSnapshot();
         this._writeIndexSnapshot();
         // 压缩重写了 nodes.jsonl，偏移全部失效 → 立刻重写薄索引，
         // 否则下次启动会因位点不符回落到全量重建（2 秒级）。
@@ -1916,6 +1907,7 @@ class NebulaMemory {
     this._flushPending();
     this._maybeFlushIndex(true);
     this._indexDirty = true;
+    await this._awaitPendingSnapshot();
     this._writeIndexSnapshot();
 
     const result = {
@@ -3283,16 +3275,79 @@ class NebulaMemory {
   _maybeFlushIndex(force = false) {
     if (!this._indexDirty) return;
     if (!force && this._writesSinceIndex < this.opts.indexFlushEvery) return;
-    try {
-      this._writeIndexSnapshot();
-    } catch (e) {
-      // index.json 是快照缓存，不是真相源：多进程同时 flush 时 rename 会撞
-      // EPERM/EBUSY（Windows 上尤其常见）。这里绝不能把异常抛给 remember——
-      // 2026-12-01 并发压测里一个进程因此中断，丢了 1000 条正在写的数据。
-      this._log('warn', `index.json 快照写入失败（保留脏标记，稍后重试）: ${e.message}`);
-      // 推迟到下一次 indexFlushEvery 再试，避免每次写入都撞一次
-      this._writesSinceIndex = 0;
+    // 热路径：index.json 快照的 fsync/rename 派发到 worker，主线程不再阻塞。
+    // 状态在 dispatch 时立即更新，失败由 _dispatchIndexSnapshot 内部恢复脏标记；
+    // 绝不把异常抛给 remember（index.json 是快照缓存，不是真相源）。
+    this._dispatchIndexSnapshot();
+  }
+
+  /**
+   * 把 index.json 快照写入派发到 worker（remember/observe/tick 自动 flush 的热路径）。
+   *
+   * - payload 在主线程构造（遍历 this.nodes / this.postings，状态只主线程改）
+   * - 状态（_indexDirty / _writesSinceIndex / _indexMeta）在 dispatch 时立即更新，
+   *   不等 ack
+   * - worker 只收到纯字符串，不传 mem 实例
+   * - 写失败恢复 _indexDirty 让下次触发重试，异常绝不抛给 remember
+   */
+  _dispatchIndexSnapshot() {
+    if (this._backend === 'sqlite') {
+      try {
+        this._writeIndexSnapshot(); // sqlite: storage.writeSnapshot 同步，无 worker
+      } catch (e) {
+        this._log('warn', `index.json 快照写入失败（保留脏标记，稍后重试）: ${e.message}`);
+        this._writesSinceIndex = 0;
+      }
+      return Promise.resolve();
     }
+    let payload;
+    let json;
+    try {
+      payload = this._buildIndexSnapshotPayload();
+      json = JSON.stringify(payload);
+    } catch (e) {
+      this._log('warn', `index.json 快照构造失败（保留脏标记）: ${e.message}`);
+      this._writesSinceIndex = 0;
+      return Promise.resolve();
+    }
+    // dispatch 时立即更新状态（不等 ack）
+    this._indexDirty = false;
+    this._writesSinceIndex = 0;
+    this._indexMeta = {
+      app: APP,
+      indexVersion: INDEX_VERSION,
+      builtAt: payload.builtAt,
+      nodes: payload.nodes,
+      edges: payload.edges,
+      tokens: payload.tokens,
+      trace: payload.trace,
+      traceSeq: payload.traceSeq,
+      recallTotal: payload.recallTotal,
+      lastConsolidateAt: payload.lastConsolidateAt,
+      lastTickAt: payload.lastTickAt,
+      lastSleepAt: payload.lastSleepAt,
+    };
+    let p;
+    try {
+      p = this._getAsyncWriter().write(this.fileIndex, json).catch((e) => {
+        this._indexDirty = true;
+        this._log('warn', `index.json 快照写入失败（保留脏标记，稍后重试）: ${e.message}`);
+      });
+    } catch (e) {
+      this._indexDirty = true;
+      this._log('warn', `index.json 快照写入失败（保留脏标记，稍后重试）: ${e.message}`);
+      return Promise.resolve();
+    }
+    this._pendingSnapshot = p;
+    return p;
+  }
+
+  /** 等待在途的 index.json 快照写盘（同步写快照前调用，避免旧 worker 写入覆盖新快照）。 */
+  async _awaitPendingSnapshot() {
+    const p = this._pendingSnapshot;
+    if (!p) return;
+    try { await p } catch { /* 已内部记录 */ }
+    if (this._pendingSnapshot === p) this._pendingSnapshot = null;
   }
 
   /**
@@ -3307,6 +3362,7 @@ class NebulaMemory {
    */
   async snapshotFlat() {
     if (!this._ready) return { ok: false, nodes: 0, compacted: false };
+    await this._awaitPendingSnapshot();
     const onDisk = this._nodeLines + this._pending.size;
     const complete = onDisk === this.nodes.size;
     // 节点全在、索引也是这次启动刚写下的 → 已经自洽，什么都不用做
@@ -3322,6 +3378,7 @@ class NebulaMemory {
       this._compactNodesNow = false;
     }
     this._flushPending();
+    await this._awaitPendingSnapshot();
     try {
       this._writeIndexSnapshot();
     } catch (e) {
