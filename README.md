@@ -132,6 +132,53 @@
 | **2.2.0** | **PII 脱敏** | API Key / 账号密码 / 手机号 / 身份证 / 邮箱，在**算词频之前**替换为 `[REDACTED:type]`——倒排索引与薄索引都不留原文。可关（`redact:'off'`）。 |
 | **2.1.0** | **薄索引** | 冷启动 **2.4s → 0.8s**：元数据 + 词频 + 原文字节偏移存进 `index.thin.json`，原文只在真正用到时按偏移懒加载。 |
 
+## 2.12.0 新功能用法
+
+### SQLite 存储后端（可选）
+
+默认仍是 JSONL（`file`），行为不变。三种开启方式：
+
+- 直接用引擎：`new NebulaMemory({ dir, backend: 'sqlite' })`
+- DSH 插件 / 面板：环境变量 `MEMORY_NEBULA_BACKEND=sqlite`
+- 独立的 `mcp-server.mjs`：环境变量 `NEBULA_BACKEND=sqlite`
+
+需要 Node ≥ 22.5（`node:sqlite`）；不可用时初始化直接报错，**不静默回落**。
+
+**不能与 JSONL 混跑（双向硬拦截）**：目录里已有非空 `nodes.jsonl` 时用 sqlite 打开会被拒绝；已有 `storage.sqlite` 时用 file 打开也会被拒绝。切换前请用空目录，或先用 `scripts/nebula-bundle.mjs` 导出旧库再导入新库。
+
+sqlite 模式下数据写在 `storage.sqlite`，不产生 `nodes.jsonl`；`compact` 走 SQLite（也支持异步 `compactAsync`）。回归脚本：`node scripts/check-storage-adapter.mjs`、`node scripts/check-sqlite-main-path.mjs`。
+
+### Python SDK（零依赖）
+
+`sdk/nebula_memory.py`，仅用标准库（安装与完整说明见 `sdk/README.md`）。支持 `stdio`（启动 `mcp-server.mjs`，JSON-RPC 2.0 行分隔）和 `http`（面板服务）两种本地传输：
+
+```python
+from nebula_memory import MemoryClient, find_node
+
+with MemoryClient(
+    mode="stdio",
+    node=find_node(),
+    server_script=r"D:\DSHN\agent-memory\mcp-server.mjs",
+    data_dir=r"C:\path\to\memory",
+) as c:
+    c.remember("用户偏好：用 VS Code 当主力编辑器", kind="fact", importance=0.9)
+    print(c.recall("编辑器"))
+    print(c.stats())
+```
+
+- 六个工具：`remember` / `recall` / `explain_recall` / `stats` / `forget` / `compact`。
+- HTTP 模式需面板服务在 `127.0.0.1:8898` 运行：`MemoryClient(mode="http")`。
+
+### 召回片段的角色压缩（自动生效）
+
+无需配置。`memory/fragments.cjs` 按内容类型选择保真抽取策略：
+
+- `code`（代码围栏、缩进行、C 系 `;{}`）→ 超过 4 行时保前 2 行 + 后 2 行，中段 `…`
+- `table`（至少 2 行含 `|`）→ 超过 3 行时保前 2 行（表头）+ 末行
+- `text` → 保首句
+
+每条片段正文上限 160 字符；总体 1400 字预算与分层配额（profile 3 / fact 4 / note 2 / event 2 / association 2）不变。
+
 ## 🧭 先选版本：别混两个维度
 
 这里有两个**互相独立**的维度，先说清再往下看：
