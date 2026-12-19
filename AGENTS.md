@@ -68,7 +68,7 @@ npm run check:encoding:all      # BOM + 仓库内行尾（严格）
 node scripts/check-upstream-sync.mjs    # 退出码 0=全对齐可推，1=有未对齐/无法检查
 ```
 
-本机 clone 路径约定（脚本用环境变量可覆盖）：`agent-memory` 在 `D:\DSHN\agent-memory`，其余四个在 `D:\DSHN\upstream-repos\<repo>`。
+本机 clone 路径约定（脚本有候选默认值，环境变量仍可覆盖）：`agent-memory` 先找 `D:\DSHN\agent-memory`、再找 `E:\DSHN\build\DSH-memory-nebula`；`nebula-workbuddy` 先找 `D:\DSHN\upstream-repos\nebula-workbuddy`、再找 `E:\DSHN\build\nebula-workbuddy-mcp`；其余三个在 `D:\DSHN\upstream-repos\<repo>`。脚本按候选顺序取第一个存在 `.git` 的目录。
 仓库不在本机 → 脚本报"无法检查"并 exit 1（不假绿），先 clone 到约定目录再跑。
 `ls-remote` 偶发冷启动网络抖动，脚本已内置 3 次重试；真实网络故障仍会拦截。
 

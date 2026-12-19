@@ -23,16 +23,24 @@
  *   默认与 --strict 都拦截（这是推送前门禁）；退出码 0=全部对齐，1=有未对齐/无法检查。
  */
 import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 
 const HTTPS = 'https://github.com/yb-zhai/'
+/** 一个仓库有多处约定位置时，按顺序取第一个存在 .git 的目录（env 覆盖优先）。 */
+function pickRepoDir(envValue, candidates) {
+  for (const p of [envValue, ...candidates]) {
+    if (p && fs.existsSync(path.join(p, '.git'))) return p
+  }
+  return envValue || candidates[0]
+}
 const REPOS = [
-  { name: 'agent-memory', local: process.env.AM_REPO_DIR || 'D:\\DSHN\\agent-memory', branch: 'main' },
-  { name: 'awesome-mcp-servers', local: process.env.AWESOME_REPO_DIR || 'D:\\DSHN\\upstream-repos\\awesome-mcp-servers', branch: 'main' },
-  { name: 'awesome-mcp-servers-1', local: process.env.AWESOME1_REPO_DIR || 'D:\\DSHN\\upstream-repos\\awesome-mcp-servers-1', branch: 'main' },
-  { name: 'awesome-dsh-plugin', local: process.env.DSH_PLUGIN_REPO_DIR || 'D:\\DSHN\\upstream-repos\\awesome-dsh-plugin', branch: 'main' },
-  { name: 'nebula-workbuddy', local: process.env.WORKBUDDY_REPO_DIR || 'D:\\DSHN\\upstream-repos\\nebula-workbuddy', branch: 'master' },
+  { name: 'agent-memory', local: pickRepoDir(process.env.AM_REPO_DIR, ['D:\\DSHN\\agent-memory', 'E:\\DSHN\\build\\DSH-memory-nebula']), branch: 'main' },
+  { name: 'awesome-mcp-servers', local: pickRepoDir(process.env.AWESOME_REPO_DIR, ['D:\\DSHN\\upstream-repos\\awesome-mcp-servers']), branch: 'main' },
+  { name: 'awesome-mcp-servers-1', local: pickRepoDir(process.env.AWESOME1_REPO_DIR, ['D:\\DSHN\\upstream-repos\\awesome-mcp-servers-1']), branch: 'main' },
+  { name: 'awesome-dsh-plugin', local: pickRepoDir(process.env.DSH_PLUGIN_REPO_DIR, ['D:\\DSHN\\upstream-repos\\awesome-dsh-plugin']), branch: 'main' },
+  { name: 'nebula-workbuddy', local: pickRepoDir(process.env.WORKBUDDY_REPO_DIR, ['D:\\DSHN\\upstream-repos\\nebula-workbuddy', 'E:\\DSHN\\build\\nebula-workbuddy-mcp']), branch: 'master' },
 ]
 
 function git(args, cwd) {
