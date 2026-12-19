@@ -3,7 +3,7 @@ from setuptools import setup
 
 setup(
     name="nebula-memory",
-    version="2.11.7",  # 与仓库 package.json / nebula_memory.VERSION 对齐
+    version="2.12.0",  # 与仓库 package.json / nebula_memory.VERSION 对齐
     description="Zero-dependency Python client for dsh-nebula-memory (stdio + HTTP)",
     long_description=open("README.md", encoding="utf-8").read(),
     long_description_content_type="text/markdown",

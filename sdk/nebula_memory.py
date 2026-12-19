@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 # 与仓库 package.json 对齐；不要使用 MCP 里硬编码的 1.3.0。
-VERSION = "2.11.7"
+VERSION = "2.12.0"
 TOOLS = ("remember", "recall", "explain_recall", "stats", "forget", "compact")
 
 _DEFAULT_HTTP_HOST = "127.0.0.1"
@@ -234,6 +234,14 @@ class _HttpTransport:
             params: Dict[str, str] = {"q": query}
             if arguments.get("strategy"):
                 params["strategy"] = str(arguments["strategy"])
+            if arguments.get("limit"):
+                params["topK"] = str(int(arguments["limit"]))
+            if arguments.get("agentId"):
+                params["agentId"] = str(arguments["agentId"])
+            if name == "explain_recall" and arguments.get("id"):
+                # 单条解释走 /explain（q + id + strategy），返回 found/parts/matchedTerms/why
+                params["id"] = str(arguments["id"])
+                return self._request("GET", "/explain?" + urllib.parse.urlencode(params))
             return self._request("GET", "/recall?" + urllib.parse.urlencode(params))
         if name == "stats":
             return self._request("GET", "/healthz")

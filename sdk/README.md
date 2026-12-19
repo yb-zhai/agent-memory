@@ -40,12 +40,15 @@ with MemoryClient(mode="http") as c:
 
 - stdio 模式下 `tools/call` 结果的 `content[0].text` 若为 JSON（如 `remember`/`stats` 的返回），
   SDK 会自动二次 `json.loads` 成 Python 对象；`recall`/`explain_recall` 的纯文本原样返回。
-- HTTP 模式下 `recall`/`explain_recall` 走 `/recall?q=`，`remember`/`forget`/`compact` 走对应 POST 路由，
-  `stats` 走 `/healthz`。HTTP 模式不支持 namespace 概念（面板服务本身是单库）。
+- HTTP 模式下 `recall` 走 `/recall?q=`（`limit` 映射为 `topK`，`strategy`/`agentId` 一并透传；
+  `explain=True` 的逐条拆分是 MCP/stdio 专属，HTTP 只有面板字段 `why`/`arm`）；
+  `explain_recall` 带 `id` 时走 `/explain?q=&id=`，不带 `id` 时走 `/recall`；
+  `remember`/`forget`/`compact` 走对应 POST 路由；`stats` 走 `/healthz`，返回的是面板状态对象
+  （含 `counts`/`stats`/`layerStats` 等），与 stdio 的 `mem.stats()` 结构不同。HTTP 模式不支持 namespace 概念（面板服务本身是单库）。
 
 ## 版本说明
 
-SDK 自身版本 `2.11.7`，与仓库 `package.json` 对齐。初始化时：
+SDK 自身版本 `2.12.0`，与仓库 `package.json` 对齐。初始化时：
 
 - HTTP 模式读取 `/version` 的 `version` / `panelBuild`，minor 版本不同会打印警告（不拒绝）；
 - **不信任** MCP `initialize` 返回的 `serverInfo.version`（`mcp-server.mjs` 里硬编码为 `1.3.0`，与真实版本不符）。
