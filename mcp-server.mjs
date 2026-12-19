@@ -73,6 +73,8 @@ const ENGINE_OPTS = {
   pinyinIndex: process.env.NEBULA_PINYIN_INDEX === '1',
   fuzzyPinyin: process.env.NEBULA_FUZZY_PINYIN !== '0',
 }
+// 存储后端：默认 file；NEBULA_BACKEND=sqlite 时启用 sqlite 独立模式（需 Node>=22.5）
+const BACKEND = process.env.NEBULA_BACKEND === 'sqlite' ? 'sqlite' : 'file'
 const memCache = new Map() // namespace -> NebulaMemory 实例
 
 function normalizeNamespace(ns) {
@@ -88,7 +90,7 @@ async function getMemory(ns) {
   if (ns == null) return null // 调用方改用默认单库实例
   if (!memCache.has(ns)) {
     const dir = path.join(NS_ROOT, ns)
-    const m = new NebulaMemory({ dir, log: () => {}, options: ENGINE_OPTS })
+    const m = new NebulaMemory({ dir, backend: BACKEND, log: () => {}, options: ENGINE_OPTS })
     await m.init()
     memCache.set(ns, m)
   }
@@ -153,6 +155,8 @@ const TOOLS = [
         importance: { type: 'number', description: '重要性 0~1，1.0 = 永久置顶', minimum: 0, maximum: 1 },
         tags: { type: 'array', items: { type: 'string' }, description: '标签' },
         namespace: { type: 'string', description: '目标记忆库（可选）。不填=默认单库；填了写入独立子库，如 work/personal。仅字母数字、_、-，≤64字符。' },
+        scope: { type: 'string', enum: ['shared', 'private'], description: '可见性：shared（默认，所有人可见）或 private（仅同 agentId 可见）' },
+        agentId: { type: 'string', description: '写入方 agent 标识；scope=private 时用于隔离，同 agentId 才能召回' },
       },
       required: ['text'],
     },
@@ -168,6 +172,7 @@ const TOOLS = [
         strategy: { type: 'string', enum: ['lex', 'graph', 'hybrid'], description: '召回策略，默认 hybrid（四臂融合）' },
         explain: { type: 'boolean', description: 'true = 返回打分拆解（parts）与命中词（matchedTerms），默认 false' },
         namespace: { type: 'string', description: '目标记忆库（可选）。不填=默认单库；填了只在该子库内检索。' },
+        agentId: { type: 'string', description: '调用方 agent 标识；可看到同 agentId 的 private 记忆（不填看不到 private）' },
       },
       required: ['query'],
     },
@@ -183,6 +188,7 @@ const TOOLS = [
         limit: { type: 'number', description: '最多分析条数，默认 6' },
         strategy: { type: 'string', enum: ['lex', 'graph', 'hybrid'], description: '按哪种策略解释，默认 hybrid' },
         namespace: { type: 'string', description: '目标记忆库（可选）。不填=默认单库。' },
+        agentId: { type: 'string', description: '调用方 agent 标识；可看到同 agentId 的 private 记忆（不填看不到 private）' },
       },
       required: ['query'],
     },
@@ -248,6 +254,8 @@ async function callTool(name, args, defaultMem, onProgress) {
       if (args.kind) input.kind = args.kind
       if (args.importance != null) input.importance = Number(args.importance)
       if (Array.isArray(args.tags)) input.tags = args.tags.map(String)
+      if (args.scope) input.scope = String(args.scope)
+      if (args.agentId) input.agentId = String(args.agentId)
       const r = await mem.remember(input)
       return {
         content: [{ type: 'text', text: JSON.stringify({ id: r.id, deduped: r.deduped }) }],
@@ -258,7 +266,7 @@ async function callTool(name, args, defaultMem, onProgress) {
       const limit = Math.max(1, Math.min(50, Number(args.limit) || 6))
       const strategy = normalizeStrategy(args.strategy)
       const explain = args.explain === true
-      const hits = await mem.recall(query, { limit, strategy, debug: explain })
+      const hits = await mem.recall(query, { limit, strategy, debug: explain, agentId: args.agentId })
       // 进度通知：仅当客户端传了 progressToken（onProgress 存在）时分批发出。
       // 没有 token 时此块完全不执行，返回内容与旧版逐字一致。
       if (onProgress && hits.length) {
@@ -288,7 +296,7 @@ async function callTool(name, args, defaultMem, onProgress) {
       const query = String(args.query || '')
       const limit = Math.max(1, Math.min(50, Number(args.limit) || 6))
       const strategy = normalizeStrategy(args.strategy)
-      let hits = await mem.recall(query, { limit, strategy, debug: true })
+      let hits = await mem.recall(query, { limit, strategy, debug: true, agentId: args.agentId })
       if (args.id) hits = hits.filter((h) => h.id === String(args.id))
       if (!hits.length) {
         return { content: [{ type: 'text', text: '(没有命中：query 与记忆无共同词，或候选都因 dormant/archived/冲突未召回)' }] }
@@ -336,7 +344,7 @@ async function main() {
       process.env.MEMORY_NEBULA_DATA_DIR ||
       path.join(os.homedir(), '.agent-memory')
     )
-    const mem = new NebulaMemory({ dir, log: () => {} })
+    const mem = new NebulaMemory({ dir, backend: BACKEND, log: () => {} })
     await mem.init()
     const r = await mem.compact()
     await mem.close()
@@ -345,7 +353,7 @@ async function main() {
   }
 
   // 默认单库实例（不传 namespace 时用），保持与旧版完全一致的行为。
-  const defaultMem = new NebulaMemory({ dir: DATA_DIR, log: () => {}, options: ENGINE_OPTS })
+  const defaultMem = new NebulaMemory({ dir: DATA_DIR, backend: BACKEND, log: () => {}, options: ENGINE_OPTS })
   await defaultMem.init()
 
   readStdinLines(async (line) => {

@@ -45,7 +45,8 @@ function detectType(text) {
   if (s.includes('```') || /\n[ \t]+\S/.test(s) || /[;{}]/.test(s)) return 'code';
   const lines = s.split('\n').filter((l) => l.trim());
   const withPipe = lines.filter((l) => l.includes('|'));
-  if (withPipe.length >= 2 || (withPipe.length === 1 && /^\s*\|?[\s:|-]+\|/.test(lines[1] || ''))) return 'table';
+  // 至少两行带 | 才按表格处理（单行含 | 是普通文本，旧分支还会误判无关的 lines[1]）
+  if (withPipe.length >= 2) return 'table';
   return 'text';
 }
 

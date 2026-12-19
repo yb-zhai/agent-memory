@@ -12,6 +12,13 @@ export function normalizeTextKey(text) {
   return String(text == null ? '' : text).trim().replace(/\s+/g, ' ').toLowerCase()
 }
 
+/** 文本去重 key：shared 用原文 key；private 额外带 agentId 分桶（不跨可见性去重）。 */
+export function textDedupeKey(n) {
+  const k = normalizeTextKey(n.text)
+  if (!k) return ''
+  return n.scope === 'private' ? `private\u0000${n.agentId || ''}\u0000${k}` : k
+}
+
 /** 从目标库活跃节点建两套判重索引。 */
 export function buildIndex(mem) {
   const byHsId = new Map()
@@ -19,7 +26,7 @@ export function buildIndex(mem) {
   for (const n of mem.exportAll().nodes || []) {
     const hs = n.meta && n.meta.hindsight_id
     if (hs && !byHsId.has(hs)) byHsId.set(hs, n.id)
-    const k = normalizeTextKey(n.text)
+    const k = textDedupeKey(n)
     if (k && !byText.has(k)) byText.set(k, n.id)
   }
   return { byHsId, byText }
@@ -131,8 +138,8 @@ export async function mergeMemory(opts) {
           stats.dedupedHs++
           continue
         }
-        // 文本快路径：本机已有完全相同的归一化文本 → 直接视为重复
-        const key = normalizeTextKey(node.text)
+        // 文本快路径：本机已有完全相同的归一化文本 → 直接视为重复（private 按 scope 分桶比较）
+        const key = textDedupeKey(node)
         if (key && idx.byText.has(key)) {
           idMap[node.id] = idx.byText.get(key)
           stats.dedupedTf++
@@ -146,6 +153,9 @@ export async function mergeMemory(opts) {
           source: node.source,
           meta: node.meta,
           ts: node.ts,
+          // scope 隔离：private 记忆导入后必须保持 private + 原 agentId，否则会泄露给所有 agent
+          scope: node.scope,
+          agentId: node.agentId,
         })
         idMap[node.id] = r.id
         if (r.deduped) stats.dedupedTf++

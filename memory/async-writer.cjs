@@ -80,6 +80,8 @@ class AsyncAtomicWriter {
 
   /** 关闭 worker（实例 close 时调用，避免残留线程阻止进程退出）。 */
   close() {
+    // 先把在途 promise 结算掉（能同步兜底就兜底），避免调用方 await 永远挂起。
+    this._fallbackAll(new Error('atomic-write worker closed'));
     const worker = this._worker;
     this._worker = null;
     if (worker) {

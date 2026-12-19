@@ -49,6 +49,8 @@ const pinyin = require('./pinyin.cjs');
 const { AsyncAtomicWriter } = require('./async-writer.cjs');
 // 可选存储后端（默认 file 路径完全不依赖本模块；sqlite 才动态加载 adapter）。
 const storageAdapter = require('./storage-adapter.cjs');
+// 原子写原语统一一份实现（主线程与落盘 worker 共用；EPERM 重试语义不变）。
+const { atomicWrite } = require('./atomic-write.cjs');
 
 const { LAYER, EDGE_KIND, SUMMARY_KIND } = dynamics;
 
@@ -255,19 +257,6 @@ function splitText(text, max = MAX_TEXT) {
   return out;
 }
 
-
-/** 同步小睡（Windows 上 rename 撞杀软/句柄时会重试） */
-function sleepMs(ms) {
-  try {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-  } catch {
-    /* 极端环境不支持 SharedArrayBuffer 时退化成忙等（可忽略） */
-    const end = Date.now() + ms;
-    while (Date.now() < end) {
-      /* spin */
-    }
-  }
-}
 
 /**
  * 展示用文本归一：NFC + 折叠空白 + 去首尾空白。
@@ -518,39 +507,6 @@ function countLines(file) {
   let n = 0;
   for (const raw of text.split('\n')) if (raw.trim()) n++;
   return n;
-}
-
-/** 原子写：写 tmp → fsync → rename 覆盖；Windows 句柄占用时短暂重试 */
-function atomicWrite(file, data) {
-  const tmp = `${file}.tmp-${process.pid}-${crypto.randomBytes(3).toString('hex')}`;
-  const fd = fs.openSync(tmp, 'w');
-  try {
-    fs.writeFileSync(fd, data, 'utf8');
-    try {
-      fs.fsyncSync(fd);
-    } catch {
-      /* 某些文件系统不支持 fsync，忽略 */
-    }
-  } finally {
-    fs.closeSync(fd);
-  }
-  let lastErr = null;
-  for (let i = 0; i < 5; i++) {
-    try {
-      fs.renameSync(tmp, file);
-      return;
-    } catch (err) {
-      lastErr = err;
-      if (!['EPERM', 'EBUSY', 'EACCES'].includes(err.code)) break;
-      sleepMs(15 + i * 25);
-    }
-  }
-  try {
-    fs.rmSync(tmp, { force: true });
-  } catch {
-    /* ignore */
-  }
-  throw lastErr;
 }
 
 /**
@@ -898,6 +854,22 @@ class NebulaMemory {
         return this;
       }
 
+      // —— 默认 file 后端：反向混跑硬拦截 ——
+      // 若同目录已有 sqlite 数据（storage.sqlite 非空），用 file 模式打开会读到空 JSONL，
+      // 造成「数据写了却看不到」。强制要求显式 backend=sqlite（或迁走 sqlite 文件）。
+      try {
+        const sqSize = fs.statSync(path.join(this.dir, 'storage.sqlite')).size;
+        if (sqSize > 0) {
+          throw new Error(
+            `memory backend=file: 目录已有 sqlite 数据（storage.sqlite ${sqSize} 字节）。` +
+            `拒绝混跑：请显式传 backend:'sqlite' 打开，或先迁移数据。`
+          );
+        }
+      } catch (err) {
+        if (err && err.message && err.message.startsWith('memory backend=file:')) throw err;
+        // 文件不存在（ENOENT）→ 正常，无 sqlite 数据
+      }
+
       // 回收上次未及清理的原子写临时文件（崩溃/重启会留下 0 字节残壳）
       try {
         const swept = cleanupStaleTmpFiles(this.dir);
@@ -1166,6 +1138,8 @@ class NebulaMemory {
    */
   async compactAsync() {
     this._assertReady();
+    // sqlite 模式没有 JSONL 可重写：走同步 compact（只写 storage 快照），不产生 nodes.jsonl
+    if (this._backend === 'sqlite') return this.compact();
     const t = Date.now();
     const sizeOf = (f) => { try { return fs.statSync(f).size; } catch { return 0; } };
     const before = {
@@ -1178,32 +1152,41 @@ class NebulaMemory {
     this._flushPending();
     const writer = this._getAsyncWriter();
 
-    // —— 主线程生成 payload + 立即改状态（与同步 _maybeCompact 同语义）——
-    this._clearTextLru();
-    if (this._thin) this._hydrateAll();
-    const nodeLines = [];
-    let off = 0;
-    for (const n of this.nodes.values()) {
-      const line = JSON.stringify(this._publicNode(n));
-      const len = Buffer.byteLength(line, 'utf8');
-      Object.defineProperty(n, '_off', { value: off, writable: true, enumerable: false, configurable: true });
-      Object.defineProperty(n, '_len', { value: len, writable: true, enumerable: false, configurable: true });
-      off += len + 1;
-      nodeLines.push(line);
-    }
-    const nodeData = nodeLines.length ? nodeLines.join('\n') + '\n' : '';
-    this._nodeLines = nodeLines.length;
-    this._nodeBytes = off;
-    this._thinDirty = true;
-    const edgeLines = [];
-    for (const e of this.edgeMap.values()) edgeLines.push(JSON.stringify(e));
-    const edgeData = edgeLines.length ? edgeLines.join('\n') + '\n' : '';
-    this._edgeLines = edgeLines.length;
+    // await 期间若有并发写入（remember/forget 等把新行追加到了旧文件），
+    // worker 的整文件重写会盖掉那几行；检测到 this.version 变化就重序列化再写，
+    // 直到状态稳定（最多 4 轮）。重试从当前 this.nodes 重新生成，包含新写入。
+    let stable = false;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const verBefore = this.version;
+      // —— 主线程生成 payload + 立即改状态（与同步 _maybeCompact 同语义）——
+      this._clearTextLru();
+      if (this._thin) this._hydrateAll();
+      const nodeLines = [];
+      let off = 0;
+      for (const n of this.nodes.values()) {
+        const line = JSON.stringify(this._publicNode(n));
+        const len = Buffer.byteLength(line, 'utf8');
+        Object.defineProperty(n, '_off', { value: off, writable: true, enumerable: false, configurable: true });
+        Object.defineProperty(n, '_len', { value: len, writable: true, enumerable: false, configurable: true });
+        off += len + 1;
+        nodeLines.push(line);
+      }
+      const nodeData = nodeLines.length ? nodeLines.join('\n') + '\n' : '';
+      this._nodeLines = nodeLines.length;
+      this._nodeBytes = off;
+      this._thinDirty = true;
+      const edgeLines = [];
+      for (const e of this.edgeMap.values()) edgeLines.push(JSON.stringify(e));
+      const edgeData = edgeLines.length ? edgeLines.join('\n') + '\n' : '';
+      this._edgeLines = edgeLines.length;
 
-    // —— dispatch 到 worker（FIFO 保证同文件 rename 顺序）——
-    await writer.write(this.fileNodes, nodeData);
-    await writer.write(this.fileEdges, edgeData);
-    this._edgeBytes = fileBytes(this.fileEdges);
+      // —— dispatch 到 worker（FIFO 保证同文件 rename 顺序）——
+      await writer.write(this.fileNodes, nodeData);
+      await writer.write(this.fileEdges, edgeData);
+      this._edgeBytes = fileBytes(this.fileEdges);
+      if (this.version === verBefore) { stable = true; break; }
+    }
+    if (!stable) this._log('warn', 'compactAsync: 写入持续并发，已重试 4 轮仍未稳定，保留最后一次快照');
     if (this._traceLines > num(this.opts.traceMax, 200)) this._compactTrace();
     await this._writeIndexSnapshotAsync();
     await this._writeThinIndexAsync();
@@ -1324,6 +1307,10 @@ class NebulaMemory {
     const superseded = [];
     for (const old of this.nodes.values()) {
       if (old.id === rec.id) continue;
+      // scope 隔离：冲突裁决只在同可见性组内进行（private 不能跨 agent 互斥）
+      if (old.scope === 'private' || rec.scope === 'private') {
+        if (old.scope !== rec.scope || old.agentId !== rec.agentId) continue;
+      }
       const c = old.meta && old.meta.claim;
       if (!c) continue;
       if (!conflict.isConflict(c, claim)) continue;
@@ -1751,7 +1738,12 @@ class NebulaMemory {
       if (list.length < 2) continue;
       for (let i = 0; i < list.length; i++) {
         for (let j = i + 1; j < list.length; j++) {
-          const key = edgeKey(list[i].id, list[j].id);
+          // scope 隔离：private 只与同 agentId 的 private 聚簇，shared 只与 shared 聚簇
+          const a = list[i], b = list[j];
+          if (a.scope === 'private' || b.scope === 'private') {
+            if (a.scope !== b.scope || a.agentId !== b.agentId) continue;
+          }
+          const key = edgeKey(a.id, b.id);
           pairShared.set(key, (pairShared.get(key) || 0) + 1);
           if (pairShared.size >= maxPairs) {
             pairOverflow = true;
@@ -3344,10 +3336,12 @@ class NebulaMemory {
 
   /** 等待在途的 index.json 快照写盘（同步写快照前调用，避免旧 worker 写入覆盖新快照）。 */
   async _awaitPendingSnapshot() {
-    const p = this._pendingSnapshot;
-    if (!p) return;
-    try { await p } catch { /* 已内部记录 */ }
-    if (this._pendingSnapshot === p) this._pendingSnapshot = null;
+    // 循环到清空：await 期间可能又有新的快照派发（并发写），要一并等到落完。
+    while (this._pendingSnapshot) {
+      const p = this._pendingSnapshot;
+      try { await p } catch { /* 已内部记录 */ }
+      if (this._pendingSnapshot === p) this._pendingSnapshot = null;
+    }
   }
 
   /**
@@ -3807,6 +3801,9 @@ class NebulaMemory {
       actAt: 0,
       createdAt: now,
       deleted: false,
+      // scope 隔离：提炼出的 fact 继承代表节点（同组成员）的可见性
+      scope: rep.scope === 'private' ? 'private' : 'shared',
+      agentId: rep.agentId,
     };
     draft._tf = this._tfFor(draft);
     return draft;

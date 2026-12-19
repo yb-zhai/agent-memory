@@ -182,6 +182,10 @@ export function loadConfig(overrides = {}) {
     externalSync: ['stat', 'watch'].includes(String(env('EXTERNAL_SYNC') || overrides.externalSync || '').toLowerCase())
       ? String(env('EXTERNAL_SYNC') || overrides.externalSync).toLowerCase()
       : 'stat',
+    // 存储后端：file（默认，JSONL）或 sqlite（可选，需 Node>=22.5；独立模式，不与 JSONL 混跑）
+    backend: ['file', 'sqlite'].includes(String(env('BACKEND') || overrides.backend || '').toLowerCase())
+      ? String(env('BACKEND') || overrides.backend).toLowerCase()
+      : 'file',
   }
 
   // Hindsight 叠加默认开，除非显式禁用
@@ -692,11 +696,15 @@ export class MemoryNebulaServer {
     const query = String(url.searchParams.get('q') || '').trim()
     if (!query) { sendJson(res, 400, { error: 'missing q' }); return }
     const strategy = normalizeStrategy(url.searchParams.get('strategy'))
+    // scope 隔离：调用方可传 ?agentId= 以看到自己的 private 记忆（默认看不到任何 private）
+    const agentId = String(url.searchParams.get('agentId') || '') || undefined
     // hybrid 是默认的四臂融合路径（fragments + Hindsight + RRF），保持原样；
     // lex / graph 走本地引擎的单臂策略，结果形状对齐 fragments 的字段。
-    if (strategy !== 'hybrid') { await this.handleStrategyRecall(query, strategy, res); return }
+    if (strategy !== 'hybrid') { await this.handleStrategyRecall(query, strategy, res, agentId); return }
     const started = Date.now()
-    const result = await this.recall(query, { topK: this.cfg.recallTopK, budgetChars: this.cfg.budgetChars })
+    // ?limit= 与 MCP recall 的 limit 对齐（默认沿用 cfg.recallTopK）
+    const topK = Math.max(1, Math.min(50, Number(url.searchParams.get('topK') || url.searchParams.get('limit')) || this.cfg.recallTopK))
+    const result = await this.recall(query, { topK, budgetChars: this.cfg.budgetChars, agentId })
     const latency = Date.now() - started
 
     // 按真实数据链归一化：每条片段保留来源、召回臂、分层、类型与真实分数，
@@ -874,7 +882,8 @@ export class MemoryNebulaServer {
     req_on_close(res, () => { closed = true })
 
     try {
-      const result = await mem.recallFragments(query, { topK, budgetChars, trackAccess: true })
+      const agentId = String(url.searchParams.get('agentId') || '') || undefined
+      const result = await mem.recallFragments(query, { topK, budgetChars, trackAccess: true, agentId })
       const frags = (result.fragments || []).map((f) => ({
         id: f.id,
         text: String(f.text || ''),
@@ -902,7 +911,7 @@ export class MemoryNebulaServer {
   }
 
   /** 按单臂策略召回（lex / graph）：结果形状对齐 fragments，供面板直接消费。 */
-  async handleStrategyRecall(query, strategy, res) {
+  async handleStrategyRecall(query, strategy, res, agentId) {
     const local = this.engine && this.engine.local
     if (!local || !local.mem) { sendJson(res, 503, { error: '本地引擎不可用，无法按策略召回' }); return }
     const started = Date.now()
@@ -912,6 +921,7 @@ export class MemoryNebulaServer {
         strategy,
         limit: Math.max(1, Math.min(50, this.cfg.recallTopK * 3)),
         debug: true,
+        agentId,
       })
     } catch (e) {
       sendJson(res, 500, { error: e.message || String(e) })
@@ -1033,11 +1043,12 @@ export class MemoryNebulaServer {
     const id = String(url.searchParams.get('id') || '').trim()
     if (!query || !id) { sendJson(res, 400, { error: 'missing q or id' }); return }
     const strategy = normalizeStrategy(url.searchParams.get('strategy'))
+    const agentId = String(url.searchParams.get('agentId') || '') || undefined
     const local = this.engine && this.engine.local
     if (!local || !local.mem) { sendJson(res, 503, { error: '本地引擎不可用' }); return }
     let hits = []
     try {
-      hits = await local.recall(query, { strategy, limit: 50, debug: true, trackAccess: false })
+      hits = await local.recall(query, { strategy, limit: 50, debug: true, trackAccess: false, agentId })
     } catch (e) {
       sendJson(res, 500, { error: e.message || String(e) })
       return
@@ -1268,7 +1279,8 @@ export class MemoryNebulaServer {
       try {
         const topK = Math.max(1, Math.min(8, Number(url.searchParams.get('topK')) || 3))
         const budgetChars = Math.max(120, Math.min(1200, Number(url.searchParams.get('budgetChars')) || 420))
-        const result = await mem.recallFragments(query, { topK, budgetChars, trackAccess: true })
+        const agentId = String(url.searchParams.get('agentId') || '') || undefined
+        const result = await mem.recallFragments(query, { topK, budgetChars, trackAccess: true, agentId })
         sendJson(res, 200, {
           ok: true,
           text: String(result.text || ''),

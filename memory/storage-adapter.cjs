@@ -22,6 +22,8 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+// 原子写原语复用统一实现（与 store.cjs / 落盘 worker 同语义，tmp 命名也匹配清理正则）
+const { atomicWrite } = require('./atomic-write.cjs');
 
 const FILES = Object.freeze({
   nodes: 'nodes.jsonl',
@@ -32,25 +34,6 @@ const FILES = Object.freeze({
 
 function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true });
-}
-
-function atomicWrite(file, data) {
-  const tmp = `${file}.tmp-adapter-${process.pid}-${Math.random().toString(16).slice(2)}`;
-  const fd = fs.openSync(tmp, 'w');
-  try {
-    fs.writeFileSync(fd, data, 'utf8');
-    try { fs.fsyncSync(fd) } catch { /* 某些 fs 不支持 */ }
-  } finally {
-    fs.closeSync(fd);
-  }
-  for (let i = 0; i < 5; i++) {
-    try { fs.renameSync(tmp, file); return } catch (err) {
-      if (!['EPERM', 'EBUSY', 'EACCES'].includes(err.code)) break
-      try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15 + i * 25) } catch { /* ignore */ }
-    }
-  }
-  try { fs.rmSync(tmp, { force: true }) } catch { /* ignore */ }
-  throw new Error('atomicWrite failed');
 }
 
 // ---------------------------------------------------------------------------

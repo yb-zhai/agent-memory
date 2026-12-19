@@ -81,6 +81,33 @@ async function main() {
     fs.rmSync(d, { recursive: true, force: true })
   }
 
+  // 3b) 反向硬拦截：已有 sqlite 数据的目录用默认 file 打开 → 拒绝（否则读到空 JSONL）
+  if (sqliteAvail) {
+    const d = tmp('sq-rev-')
+    const ms = new NebulaMemory({ dir: d, backend: 'sqlite' })
+    await ms.init()
+    await ms.remember({ text: 'sqlite 数据：反向混跑应被拦', kind: 'fact' })
+    await ms.close()
+    const mf = new NebulaMemory({ dir: d })
+    let threw = false
+    try { await mf.init() } catch (e) { threw = /sqlite|混跑/.test(e.message) }
+    ok(threw, '已有 sqlite 数据的目录用 file 打开 → 拒绝混跑')
+    fs.rmSync(d, { recursive: true, force: true })
+  }
+
+  // 3c) sqlite 模式 compactAsync 不写 JSONL（走 compact，不产生 nodes.jsonl）
+  if (sqliteAvail) {
+    const d = tmp('sq-compact-')
+    const m = new NebulaMemory({ dir: d, backend: 'sqlite' })
+    await m.init()
+    await m.remember({ text: 'sqlite compactAsync 测试记忆', kind: 'fact' })
+    const r = await m.compactAsync()
+    ok(r && r.ok === true, 'sqlite compactAsync 返回 ok')
+    ok(!fs.existsSync(path.join(d, 'nodes.jsonl')), 'sqlite compactAsync 不产生 nodes.jsonl')
+    await m.close()
+    fs.rmSync(d, { recursive: true, force: true })
+  }
+
   // 4) 未知 backend 抛错
   {
     let threw = false

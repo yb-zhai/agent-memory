@@ -47,6 +47,20 @@ async function main() {
     fs.rmSync(d, { recursive: true, force: true })
   }
 
+  // 2b) close 时在途 promise 必须被结算（不能永久挂起）
+  {
+    const d = tmp('aaw-close-')
+    const f = path.join(d, 'close.jsonl')
+    const w = new AsyncAtomicWriter()
+    const p = w.write(f, 'close-settle\n')
+    w.close()
+    let settled = false
+    await Promise.race([p.then(() => { settled = true }, () => { settled = true }), new Promise((r) => setTimeout(r, 2000))])
+    ok(settled, 'close() 结算在途写入 promise（不挂起）')
+    ok(fs.existsSync(f) && fs.readFileSync(f, 'utf8') === 'close-settle\n', 'close() 时在途写入已同步兜底落盘')
+    fs.rmSync(d, { recursive: true, force: true })
+  }
+
   // 3) compactAsync 等价 + 事件循环不阻塞
   {
     const d = tmp('wf-casync-')
