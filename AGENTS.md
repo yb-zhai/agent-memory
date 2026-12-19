@@ -52,6 +52,26 @@ npm run check:encoding:all      # BOM + 仓库内行尾（严格）
 - 发布用 `release-it`：`npm run release:minor` 等。它会自动跑语法检查、提交前缀检查、编码检查。
 - 推送前请逐项过一遍 `CONTRIBUTING.md` 的「推送前先自检」。**发现问题先停下修好，不要先推。**
 
+### 推送前必跑：5 仓库同步对齐检查（用户硬规则）
+
+**每次改代码推送前，必须先确认以下 5 个仓库都与 GitHub 远端同步对齐**，任何一个未对齐/无法检查都不许推：
+
+- `github.com/yb-zhai/agent-memory`
+- `github.com/yb-zhai/awesome-mcp-servers`
+- `github.com/yb-zhai/awesome-mcp-servers-1`
+- `github.com/yb-zhai/awesome-dsh-plugin`
+- `github.com/yb-zhai/nebula-workbuddy`
+
+检查脚本（以 GitHub 远端为准，比对本地 clone 的 HEAD / 工作区 / origin；会对每个 clone 做 git fetch 更新远端引用，不改工作区/代码）：
+
+```bash
+node scripts/check-upstream-sync.mjs    # 退出码 0=全对齐可推，1=有未对齐/无法检查
+```
+
+本机 clone 路径约定（脚本用环境变量可覆盖）：`agent-memory` 在 `D:\DSHN\agent-memory`，其余四个在 `D:\DSHN\upstream-repos\<repo>`。
+仓库不在本机 → 脚本报"无法检查"并 exit 1（不假绿），先 clone 到约定目录再跑。
+`ls-remote` 偶发冷启动网络抖动，脚本已内置 3 次重试；真实网络故障仍会拦截。
+
 ## 验证习惯（这条很重要）
 
 在这个仓库里，「语法检查通过」和「改对了」是两件不同的事。已经踩过的坑：
