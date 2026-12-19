@@ -10,6 +10,46 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.12.0](https://github.com/yb-zhai/agent-memory/compare/v2.11.7...v2.12.0) (2026-12-19)
+
+### Added
+
+* **memory:** wire sqlite backend into main path ([691cd5e](https://github.com/yb-zhai/agent-memory/commit/691cd5e22e1ccdc215d04ac0653b88b308fc21a8))
+* **storage:** add optional storage adapter (file/sqlite) ([979856e](https://github.com/yb-zhai/agent-memory/commit/979856ead58c76c88e4d4c7cc2301e2184f246d2))
+* **recall:** add streaming recall (SSE + MCP progress) ([4f50dbe](https://github.com/yb-zhai/agent-memory/commit/4f50dbe9ebe9b8697fe2f6b2dabf361c77539936))
+* **sdk:** add zero-dependency Python client ([82ed438](https://github.com/yb-zhai/agent-memory/commit/82ed43859a661077074f8fc341c138384302031e))
+* **scripts:** add nebula-bundle export/import format ([0def02f](https://github.com/yb-zhai/agent-memory/commit/0def02fb3dfcd803a2368ecb2e30cedc06727f54))
+* **memory:** scope isolation for private memories ([de9bbc6](https://github.com/yb-zhai/agent-memory/commit/de9bbc649ed968241802f862d60b550f50327386))
+
+### Fixed
+
+* **memory:** isolate private scope leaks and harden worker/sqlite edge cases ([8430c42](https://github.com/yb-zhai/agent-memory/commit/8430c42906bf9185de4304db7b910ebecf310978))
+
+### Changed
+
+* **memory:** offload hot-path index snapshot flush to worker ([d646955](https://github.com/yb-zhai/agent-memory/commit/d646955798abbbcc5f21e028fae148fdb17fe206))
+* **memory:** offload atomic writes to a worker thread ([2de76f1](https://github.com/yb-zhai/agent-memory/commit/2de76f1258fc5327fded62663fb60ee0bcac5f65))
+* **memory:** role-aware extraction for recall fragments ([6e7c331](https://github.com/yb-zhai/agent-memory/commit/6e7c331b529e33aef5a440658437052825c9e361))
+* **memory:** add 20MB LRU for lazy text reads ([22741dd](https://github.com/yb-zhai/agent-memory/commit/22741dd0bdac7823bdbaa23b7f6af900b834bdcd))
+
+### Docs
+
+* mark WorkBuddy 1.1.3 as published in README ([e9d6044](https://github.com/yb-zhai/agent-memory/commit/e9d60442a5494b6c024315f75c28f29b00831ce2))
+* sync README WorkBuddy version to 1.1.3 (pending publish) ([3f420e9](https://github.com/yb-zhai/agent-memory/commit/3f420e9edbb0ade693582f57ec53ea49f4f25754))
+* sync README downstream version rows (mcp 1.4.6, workbuddy 1.1.2) ([5c7e67a](https://github.com/yb-zhai/agent-memory/commit/5c7e67a64ce195c271a2de3cfd101907c8ef8398))
+* record panel-service restart and file: hardlink pitfalls ([9aa4ca2](https://github.com/yb-zhai/agent-memory/commit/9aa4ca26e060b551ca0939c109f1691b45172248))
+* sync README version table to 2.11.7 ([05c5972](https://github.com/yb-zhai/agent-memory/commit/05c59728e425628f8e0b65996a04c0b307cd306e))
+
+### CI
+
+* **ci:** sync release notes from CHANGELOG on existing release ([e6c345e](https://github.com/yb-zhai/agent-memory/commit/e6c345e2240e5ad319c6112052c18cb361cbf937))
+* **ci:** trigger Release for v2.11.7 ([2ccfcc8](https://github.com/yb-zhai/agent-memory/commit/2ccfcc8a61076d56d9ffc10a34fb50032f864892))
+
+### Chore
+
+* add pre-push 5-repo sync check ([a6b89a8](https://github.com/yb-zhai/agent-memory/commit/a6b89a88dc4ede46f42018feefb035b4b3d3c82b))
+* **market:** add 2.11.7 to self-hosted index ([ac1a5ae](https://github.com/yb-zhai/agent-memory/commit/ac1a5aefc3ed3c0d39a8fffdbd43911f277781c8))
+
 ## [2.11.7](https://github.com/yb-zhai/agent-memory/compare/v2.11.6...v2.11.7) (2026-12-17)
 
 ### Added
