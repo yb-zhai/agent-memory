@@ -14,12 +14,12 @@ Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来�
 
 ### Added
 
-* **memory:** wire sqlite backend into main path ([691cd5e](https://github.com/yb-zhai/agent-memory/commit/691cd5e22e1ccdc215d04ac0653b88b308fc21a8))
-* **storage:** add optional storage adapter (file/sqlite) ([979856e](https://github.com/yb-zhai/agent-memory/commit/979856ead58c76c88e4d4c7cc2301e2184f246d2))
-* **recall:** add streaming recall (SSE + MCP progress) ([4f50dbe](https://github.com/yb-zhai/agent-memory/commit/4f50dbe9ebe9b8697fe2f6b2dabf361c77539936))
-* **sdk:** add zero-dependency Python client ([82ed438](https://github.com/yb-zhai/agent-memory/commit/82ed43859a661077074f8fc341c138384302031e))
-* **scripts:** add nebula-bundle export/import format ([0def02f](https://github.com/yb-zhai/agent-memory/commit/0def02fb3dfcd803a2368ecb2e30cedc06727f54))
-* **memory:** scope isolation for private memories ([de9bbc6](https://github.com/yb-zhai/agent-memory/commit/de9bbc649ed968241802f862d60b550f50327386))
+* **memory:** 可选 SQLite 存储后端（SQLite 兼容层）—— `backend:'sqlite'`（或 `MEMORY_NEBULA_BACKEND=sqlite`、MCP `NEBULA_BACKEND=sqlite`）接入主路径；init 双向硬拦截 JSONL/SQLite 混跑，node:sqlite 不可用直接报错不静默回落 ([691cd5e](https://github.com/yb-zhai/agent-memory/commit/691cd5e22e1ccdc215d04ac0653b88b308fc21a8))
+* **storage:** 可选存储适配器（file / SQLite）——统一 IStorage 抽象：FileStorageAdapter + SqliteStorageAdapter ([979856e](https://github.com/yb-zhai/agent-memory/commit/979856ead58c76c88e4d4c7cc2301e2184f246d2))
+* **recall:** 流式召回 —— 新增 `/recall-stream`（SSE 分批推送）与 MCP progress 通知 ([4f50dbe](https://github.com/yb-zhai/agent-memory/commit/4f50dbe9ebe9b8697fe2f6b2dabf361c77539936))
+* **sdk:** 官方 Python SDK（零依赖，`sdk/nebula_memory.py`，stdio + http 两种模式） ([82ed438](https://github.com/yb-zhai/agent-memory/commit/82ed43859a661077074f8fc341c138384302031e))
+* **scripts:** nebula-bundle 整库导出/导入格式（manifest bundleVersion=1，复用 mergeMemory + backupTarget） ([0def02f](https://github.com/yb-zhai/agent-memory/commit/0def02fb3dfcd803a2368ecb2e30cedc06727f54))
+* **memory:** private 记忆 scope 隔离（scope/agentId；默认 shared 兼容老数据） ([de9bbc6](https://github.com/yb-zhai/agent-memory/commit/de9bbc649ed968241802f862d60b550f50327386))
 
 ### Fixed
 
@@ -27,10 +27,10 @@ Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来�
 
 ### Changed
 
-* **memory:** offload hot-path index snapshot flush to worker ([d646955](https://github.com/yb-zhai/agent-memory/commit/d646955798abbbcc5f21e028fae148fdb17fe206))
-* **memory:** offload atomic writes to a worker thread ([2de76f1](https://github.com/yb-zhai/agent-memory/commit/2de76f1258fc5327fded62663fb60ee0bcac5f65))
-* **memory:** role-aware extraction for recall fragments ([6e7c331](https://github.com/yb-zhai/agent-memory/commit/6e7c331b529e33aef5a440658437052825c9e361))
-* **memory:** add 20MB LRU for lazy text reads ([22741dd](https://github.com/yb-zhai/agent-memory/commit/22741dd0bdac7823bdbaa23b7f6af900b834bdcd))
+* **memory:** 落盘 Worker：index.json 快照热路径异步化（remember/observe/tick 自动 flush 走 worker，dispatch 时立即更新状态） ([d646955](https://github.com/yb-zhai/agent-memory/commit/d646955798abbbcc5f21e028fae148fdb17fe206))
+* **memory:** 落盘 Worker：atomicWrite 移入 worker 线程，新增异步 compactAsync API ([2de76f1](https://github.com/yb-zhai/agent-memory/commit/2de76f1258fc5327fded62663fb60ee0bcac5f65))
+* **memory:** 按角色的上下文压缩 —— code / table / text 三类分别采用保真抽取策略（1400 字符预算与分桶不变） ([6e7c331](https://github.com/yb-zhai/agent-memory/commit/6e7c331b529e33aef5a440658437052825c9e361))
+* **memory:** 懒加载文本 20MB LRU 缓存 ([22741dd](https://github.com/yb-zhai/agent-memory/commit/22741dd0bdac7823bdbaa23b7f6af900b834bdcd))
 
 ### Docs
 
