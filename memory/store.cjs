@@ -45,6 +45,8 @@ const typoCorrect = require('./typo-fix.cjs');
 const pii = require('./pii.cjs');
 const conflict = require('./conflict.cjs');
 const pinyin = require('./pinyin.cjs');
+// 异步落盘门面（常驻 worker）：仅新增能力，原有同步 atomicWrite 路径逐字不变。
+const { AsyncAtomicWriter } = require('./async-writer.cjs');
 
 const { LAYER, EDGE_KIND, SUMMARY_KIND } = dynamics;
 
@@ -760,6 +762,9 @@ class NebulaMemory {
     this._textLru = new Map();
     this._textLruBytes = 0;
 
+    // —— 异步落盘（新增能力；懒创建，只有调用 async API 时才启 worker）——
+    this._asyncWriter = null;
+
     // —— 薄索引状态 ——
     /** 本次 init 是否走了薄索引路径（决定 text 是懒加载还是已在内存） */
     this._thin = false;
@@ -920,6 +925,10 @@ class NebulaMemory {
       this._log('warn', `close: index.thin.json 写入失败（下次启动会全量重建）: ${e.message}`);
     }
     this._log('info', `closed dir=${this.dir} nodes=${this.nodes.size} edges=${this.edgeMap.size}`);
+    if (this._asyncWriter) {
+      try { this._asyncWriter.close() } catch { /* ignore */ }
+      this._asyncWriter = null;
+    }
     this._ready = false;
     this._closed = true;
   }
@@ -1052,6 +1061,111 @@ class NebulaMemory {
     const out = { ok: true, durationMs: Date.now() - t, before, after, dir: this.dir };
     this._log('info', `compact: nodeLines ${before.nodeLines} -> ${after.nodeLines}, ${before.nodesMB}MB -> ${after.nodesMB}MB in ${out.durationMs}ms`);
     return out;
+  }
+
+  /** 懒取异步落盘门面（只有调用 async API 时才启 worker）。 */
+  _getAsyncWriter() {
+    if (!this._asyncWriter) this._asyncWriter = new AsyncAtomicWriter();
+    return this._asyncWriter;
+  }
+
+  /**
+   * 异步压缩（新增 API，不改同步 compact）：与 compact 等价，但把 nodes/edges 的
+   * fsync+rename 放进 worker，await 期间主线程事件循环不阻塞。
+   *
+   * 关键：payload（lines 字符串 + offset）在主线程生成，节点状态（_off/_len/
+   * _nodeLines/_nodeBytes）在 dispatch 时立即更新——不在 worker ack 后改，
+   * 否则 await 期间召回会读到旧偏移。worker 只收纯字符串，不碰 mem/状态。
+   * @returns {Promise<{ok:boolean, durationMs:number, before:Object, after:Object, dir:string}>}
+   */
+  async compactAsync() {
+    this._assertReady();
+    const t = Date.now();
+    const sizeOf = (f) => { try { return fs.statSync(f).size; } catch { return 0; } };
+    const before = {
+      nodeLines: this._nodeLines,
+      edgeLines: this._edgeLines,
+      nodesMB: +(sizeOf(this.fileNodes) / 1048576).toFixed(1),
+      edgesMB: +(sizeOf(this.fileEdges) / 1048576).toFixed(1),
+      alive: { nodes: this.nodes.size, edges: this.edgeMap.size },
+    };
+    this._flushPending();
+    const writer = this._getAsyncWriter();
+
+    // —— 主线程生成 payload + 立即改状态（与同步 _maybeCompact 同语义）——
+    this._clearTextLru();
+    if (this._thin) this._hydrateAll();
+    const nodeLines = [];
+    let off = 0;
+    for (const n of this.nodes.values()) {
+      const line = JSON.stringify(this._publicNode(n));
+      const len = Buffer.byteLength(line, 'utf8');
+      Object.defineProperty(n, '_off', { value: off, writable: true, enumerable: false, configurable: true });
+      Object.defineProperty(n, '_len', { value: len, writable: true, enumerable: false, configurable: true });
+      off += len + 1;
+      nodeLines.push(line);
+    }
+    const nodeData = nodeLines.length ? nodeLines.join('\n') + '\n' : '';
+    this._nodeLines = nodeLines.length;
+    this._nodeBytes = off;
+    this._thinDirty = true;
+    const edgeLines = [];
+    for (const e of this.edgeMap.values()) edgeLines.push(JSON.stringify(e));
+    const edgeData = edgeLines.length ? edgeLines.join('\n') + '\n' : '';
+    this._edgeLines = edgeLines.length;
+
+    // —— dispatch 到 worker（FIFO 保证同文件 rename 顺序）——
+    await writer.write(this.fileNodes, nodeData);
+    await writer.write(this.fileEdges, edgeData);
+    this._edgeBytes = fileBytes(this.fileEdges);
+    if (this._traceLines > num(this.opts.traceMax, 200)) this._compactTrace();
+    await this._writeIndexSnapshotAsync();
+    await this._writeThinIndexAsync();
+
+    const after = {
+      nodeLines: this._nodeLines,
+      edgeLines: this._edgeLines,
+      nodesMB: +(sizeOf(this.fileNodes) / 1048576).toFixed(1),
+      edgesMB: +(sizeOf(this.fileEdges) / 1048576).toFixed(1),
+      alive: { nodes: this.nodes.size, edges: this.edgeMap.size },
+    };
+    const out = { ok: true, durationMs: Date.now() - t, before, after, dir: this.dir };
+    this._log('info', `compactAsync: nodeLines ${before.nodeLines} -> ${after.nodeLines} in ${out.durationMs}ms`);
+    return out;
+  }
+
+  /** 异步写薄索引：payload 在主线程生成，写走 worker。 */
+  async _writeThinIndexAsync() {
+    if (this._sawExternalAppend) {
+      this._log('info', 'skip thin index (external appends observed)');
+      return;
+    }
+    const payload = this._buildThinIndexPayload();
+    await this._getAsyncWriter().write(this.fileThin, JSON.stringify(payload));
+    this._thinDirty = false;
+    this._thin = true;
+  }
+
+  /** 异步写索引快照：payload 在主线程生成，写走 worker（meta 与同步版本一致）。 */
+  async _writeIndexSnapshotAsync() {
+    const payload = this._buildIndexSnapshotPayload();
+    await this._getAsyncWriter().write(this.fileIndex, JSON.stringify(payload));
+    this._indexDirty = false;
+    this._writesSinceIndex = 0;
+    this._indexMeta = {
+      app: APP,
+      indexVersion: INDEX_VERSION,
+      builtAt: payload.builtAt,
+      nodes: payload.nodes,
+      edges: payload.edges,
+      tokens: payload.tokens,
+      trace: payload.trace,
+      traceSeq: payload.traceSeq,
+      recallTotal: payload.recallTotal,
+      lastConsolidateAt: payload.lastConsolidateAt,
+      lastTickAt: payload.lastTickAt,
+      lastSleepAt: payload.lastSleepAt,
+    };
   }
 
   /**
@@ -2731,13 +2845,8 @@ class NebulaMemory {
    * 落薄索引快照。
    * 只写骨架：元数据 + 词频 + 原文偏移 + 边表，绝不写原文。
    */
-  _writeThinIndex() {
-    if (this._sawExternalAppend) {
-      // 本实例的 nodes 视图缺了别人写的行，写出去就是「大小对、行数少」的假索引。
-      // 放弃写：让磁盘上那份旧索引继续失效，下一个进程会全量重建（慢一次，但数据不丢）。
-      this._log('info', 'skip thin index: external appends were observed (view is incomplete)');
-      return;
-    }
+  /** 构造薄索引 payload（纯主线程，同步/异步落盘共用，避免逻辑漂移）。 */
+  _buildThinIndexPayload() {
     const sizeOf = (f) => {
       try {
         return fs.statSync(f).size;
@@ -2806,7 +2915,17 @@ class NebulaMemory {
       nodes,
       edges,
     };
-    atomicWrite(this.fileThin, JSON.stringify(payload));
+    return payload;
+  }
+
+  _writeThinIndex() {
+    if (this._sawExternalAppend) {
+      // 本实例的 nodes 视图缺了别人写的行，写出去就是「大小对、行数少」的假索引。
+      // 放弃写：让磁盘上那份旧索引继续失效，下一个进程会全量重建（慢一次，但数据不丢）。
+      this._log('info', 'skip thin index: external appends were observed (view is incomplete)');
+      return;
+    }
+    atomicWrite(this.fileThin, JSON.stringify(this._buildThinIndexPayload()));
     this._thinDirty = false;
     this._thin = true;
   }
@@ -3116,7 +3235,8 @@ class NebulaMemory {
     this._log('info', `snapshot dir=${this.dir} nodes=${this.nodes.size} onDiskBefore=${onDisk} compacted=${needCompact}`);
     return { ok: true, nodes: this.nodes.size, compacted: needCompact };
   }
-  _writeIndexSnapshot() {
+  /** 构造 index.json 快照 payload（纯主线程，同步/异步落盘共用）。 */
+  _buildIndexSnapshotPayload() {
     /** 注意：用 null 原型，避免 token 恰好叫 "__proto__" 时改坏对象 */
     const postings = Object.create(null);
     for (const [token, ids] of this.postings) {
@@ -3125,7 +3245,7 @@ class NebulaMemory {
       if (token.startsWith('py:') || token.startsWith('pyi:')) continue;
       if (ids.size) postings[token] = Array.from(ids);
     }
-    const payload = {
+    return {
       app: APP,
       indexVersion: INDEX_VERSION,
       builtAt: new Date().toISOString(),
@@ -3141,6 +3261,10 @@ class NebulaMemory {
       lastSleepAt: this._lastSleepAt,
       postings,
     };
+  }
+
+  _writeIndexSnapshot() {
+    const payload = this._buildIndexSnapshotPayload();
     atomicWrite(this.fileIndex, JSON.stringify(payload));
     this._indexDirty = false;
     this._writesSinceIndex = 0;
@@ -3599,4 +3723,5 @@ module.exports = {
   cleanText,
   atomicWrite,
   readJsonl,
+  AsyncAtomicWriter,
 };
