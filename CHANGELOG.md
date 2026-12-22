@@ -10,6 +10,25 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.12.2](https://github.com/yb-zhai/agent-memory/compare/v2.12.0...v2.12.2) (2026-12-22)
+
+### Fixed
+
+* 移除 engines.dsh 限制，改为不受 DSH 版本约束 ([163e6c0](https://github.com/yb-zhai/agent-memory/commit/163e6c0b7e8a636175c27b5a4f42d73bc3c9fd08))
+* **scripts:** sync gate 自动探测本机 clone 候选目录（免设两个环境变量） ([435594e](https://github.com/yb-zhai/agent-memory/commit/435594ed5355251be73e373212030948401d95a4))
+
+### Docs
+
+* 补充 nebula-memory-mcp 无独立 GitHub 仓与缺目录跳过说明 ([e853d14](https://github.com/yb-zhai/agent-memory/commit/e853d144094381d60f5ecba0e7570f01313fcc89))
+* 补发版与市场上架验证操作文档 ([bec6a7a](https://github.com/yb-zhai/agent-memory/commit/bec6a7a46d65166fdb7261928fd7d477b6879b1d))
+* add 2.12.0 usage section (SQLite backend, Python SDK, role-aware compression) ([d5362cf](https://github.com/yb-zhai/agent-memory/commit/d5362cf7be98e7b7b553efb50d8508abefc9f51c))
+* **changelog:** clarify 2.12.0 SQLite backend, Python SDK, nebula-bundle and role-aware compression ([20ee594](https://github.com/yb-zhai/agent-memory/commit/20ee59489afd819b8e76f31277ffa3e5e9cd3f67))
+* **changelog:** shorten 2.12.0 lead bullet for release title ([7744595](https://github.com/yb-zhai/agent-memory/commit/7744595c94692e97051bfea572b12b2c972f2983))
+
+### Chore
+
+* **ci:** sync 2.12.0 Release notes ([b90f082](https://github.com/yb-zhai/agent-memory/commit/b90f082114021e311701e8d2cb902e2eb5ae5b67))
+
 ## [2.12.0](https://github.com/yb-zhai/agent-memory/compare/v2.11.7...v2.12.0) (2026-12-19)
 
 ### Added
