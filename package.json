@@ -1,6 +1,6 @@
 {
   "name": "dsh-nebula-memory",
-  "version": "2.12.0",
+  "version": "2.12.1",
   "type": "module",
   "description": "DSH memory nebula — a self-contained memory panel + zero-dependency local memory engine (NebulaMemory JSONL), with optional Hindsight HTTP API overlay. Packable standalone, installable into any DSH.",
   "license": "MIT",
@@ -101,8 +101,7 @@
     }
   },
   "engines": {
-    "node": ">=18",
-    "dsh": ">=0.2.0-0 <0.4.0-0"
+    "node": ">=18"
   },
   "devDependencies": {
     "@release-it/conventional-changelog": "^12.0.2",

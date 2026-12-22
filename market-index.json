@@ -88,16 +88,6 @@
           "engines": {
             "dsh": ">=0.2.0-0 <0.3.0-0"
           }
-        },
-        {
-          "version": "2.11.7",
-          "publishTimestamp": 1797504680,
-          "source": {
-            "type": "npm"
-          },
-          "engines": {
-            "dsh": ">=0.2.0-0 <0.4.0-0"
-          }
         }
       ]
     }

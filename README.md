@@ -112,7 +112,7 @@
 | 版本 | 更新 | 一句话说清 |
 |---|---|---|
 | **2.12.0** | **private 记忆 scope 隔离** | `remember({scope:'private', agentId})` 写 private，只有同 `agentId` 召回到；默认 `shared` 兼容老数据。去重 / 冲突裁决 / L3 摘要 / consolidate 都不跨 scope；MCP 工具与 HTTP `?agentId=` 已透传。 |
-| **2.12.0** | **可选 SQLite 后端** | `new NebulaMemory({backend:'sqlite'})` / `MEMORY_NEBULA_BACKEND=sqlite`（MCP 为 `NEBULA_BACKEND=sqlite`）把存储换成 SQLite（Node ≥ 22.5）；与 JSONL 目录**双向硬拦截混跑**，不可用时直接报错不静默回落。 |
+| **2.12.0** | **可选存储扩展：SQLite** | `new NebulaMemory({backend:'sqlite'})` / `MEMORY_NEBULA_BACKEND=sqlite`（MCP 为 `NEBULA_BACKEND=sqlite`）可选用 SQLite（Node ≥ 22.5）；**默认仍是 JSONL（`file`）**，**不承诺性能提升**；与 JSONL 目录**双向硬拦截混跑**，不可用时直接报错不静默回落。 |
 | **2.12.0** | **流式召回 / Python SDK / 整库迁移** | 新增 `/recall-stream`（SSE 分批推送）与 MCP progress 通知；`sdk/nebula_memory.py` 零依赖 Python 客户端（stdio / http）；`scripts/nebula-bundle.mjs` 做整库 export / import。 |
 | **2.12.0** | **性能：主线程不再被快照写盘阻塞** | 原子写与 `index.json` 快照改由落盘 Worker（remember/observe/tick 自动 flush 也走 worker）；懒加载文本加 20MB LRU；片段按 code/table/text 角色压缩，1400 字符预算不变。 |
 | **2.11.2** | **可选 fs.watch** | 新增 `externalSync` 配置（`stat` 默认 / `watch`），watch 模式实测感知延迟约 80ms（stat 为 1500ms 一个 tick）。stat 轮询始终保留兜底，watch 漏事件时仍能同步。 |
@@ -134,9 +134,9 @@
 
 ## 2.12.0 新功能用法
 
-### SQLite 存储后端（可选）
+### 可选存储扩展：SQLite（默认 JSONL，不承诺性能提升）
 
-默认仍是 JSONL（`file`），行为不变。三种开启方式：
+SQLite 只是可选存储扩展（统一 `IStorage` 抽象的一个实现），**默认仍是 JSONL（`file`）**，行为不变；**不承诺性能提升**。三种开启方式：
 
 - 直接用引擎：`new NebulaMemory({ dir, backend: 'sqlite' })`
 - DSH 插件 / 面板：环境变量 `MEMORY_NEBULA_BACKEND=sqlite`
@@ -192,7 +192,7 @@ with MemoryClient(
 
 | # | 发布物 | 当前版本 | 是什么 | 谁会关心 |
 |---|---|---|---|---|
-| 1 | **DSH 插件** `dsh-nebula-memory` | **2.12.0** | 完整产品：面板 + 四臂 + 可选 Hindsight | 用 DSH、想要面板的人 |
+| 1 | **DSH 插件** `dsh-nebula-memory` | **2.12.1** | 完整产品：面板 + 四臂 + 可选 Hindsight | 用 DSH、想要面板的人 |
 | 2 | **npm 包** `nebula-memory-mcp` | **1.4.6**（已发布） | 纯 MCP 工具，供任何 MCP 客户端接入 | 用 Claude / Cursor / DSH 当 MCP 客户端的人 |
 | 3 | **MCP Registry 条目** | **1.5.0** | 目录发布记录（指向 npm 包） | MCP 客户端自动发现 |
 | 4 | **MCP 服务自报版本** | **1.4.6**（已发布） | 握手时返回给客户端的版本号 | 排障时看 |

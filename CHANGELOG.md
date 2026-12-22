@@ -14,8 +14,8 @@ Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来�
 
 ### Added
 
-* **memory:** SQLite 可选存储后端（SQLite 兼容层）接入主路径；init 双向硬拦截 JSONL/SQLite 混跑 ([691cd5e](https://github.com/yb-zhai/agent-memory/commit/691cd5e22e1ccdc215d04ac0653b88b308fc21a8))
-* **storage:** 可选存储适配器（file / SQLite）——统一 IStorage 抽象：FileStorageAdapter + SqliteStorageAdapter ([979856e](https://github.com/yb-zhai/agent-memory/commit/979856ead58c76c88e4d4c7cc2301e2184f246d2))
+* **memory:** SQLite 可选存储扩展（非默认，默认仍 JSONL；不承诺性能提升）接入主路径；init 双向硬拦截 JSONL/SQLite 混跑 ([691cd5e](https://github.com/yb-zhai/agent-memory/commit/691cd5e22e1ccdc215d04ac0653b88b308fc21a8))
+* **storage:** 可选存储适配器（file / SQLite）——可选存储扩展，默认 JSONL、不承诺性能提升；统一 IStorage 抽象：FileStorageAdapter + SqliteStorageAdapter ([979856e](https://github.com/yb-zhai/agent-memory/commit/979856ead58c76c88e4d4c7cc2301e2184f246d2))
 * **recall:** 流式召回 —— 新增 `/recall-stream`（SSE 分批推送）与 MCP progress 通知 ([4f50dbe](https://github.com/yb-zhai/agent-memory/commit/4f50dbe9ebe9b8697fe2f6b2dabf361c77539936))
 * **sdk:** 官方 Python SDK（零依赖，`sdk/nebula_memory.py`，stdio + http 两种模式） ([82ed438](https://github.com/yb-zhai/agent-memory/commit/82ed43859a661077074f8fc341c138384302031e))
 * **scripts:** nebula-bundle 整库导出/导入格式（manifest bundleVersion=1，复用 mergeMemory + backupTarget） ([0def02f](https://github.com/yb-zhai/agent-memory/commit/0def02fb3dfcd803a2368ecb2e30cedc06727f54))
