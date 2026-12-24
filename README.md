@@ -884,6 +884,12 @@ const mem = new NebulaMemory({ dir, options: { watchExternalWrites: true } })
 
 
 
+#### 实测：DSH × WorkBuddy 共用同一个库
+
+2026-12-24 本机验证：DSH 的 `dsh-nebula-memory` 与 WorkBuddy 的 `nebula-workbuddy-mcp 1.2.0` 指向同一个 `<DSH_HOME>/memory-nebula-data`，配置、双向读写 / 导入验证通过（24,018 节点 / 41,609 边，healthz 与去重 alive 一致）。
+
+配置样例、验证数据，以及 **WorkBuddy MCP 冷启动约 15 秒（大库 init 5–25 秒）** 的注意点：[docs/多Agent共享记忆-DSH-WorkBuddy.md](docs/多Agent共享记忆-DSH-WorkBuddy.md)。
+
 ### 4. 作为 DSH 插件（可视化面板）
 
 如果你用 [DeepSeek Harness](https://github.com/deepseek-ai/DeepSeek)（DSH），可以把它作为插件安装，获得完整的「记忆星云」可视化面板。
