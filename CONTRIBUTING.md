@@ -212,6 +212,8 @@ npm run release:major           # 不兼容变更发版
 
 工具（release-it）会自动：升版本号 → 生成 CHANGELOG → 提交 → 打 tag → 推送。
 
+> 2026-12-27 起 npm 发布可以交给 GitHub Actions 的 Release workflow：**需要先在两个仓库配置 `NPM_TOKEN` secret**（Granular Read and write、包含 `dsh-nebula-memory` 和 `nebula-workbuddy-mcp`；Bypass 2FA、IP 留空、90 天）。完整配置、workflow 行为、手工兜底与 2.12.3/1.2.1 发布记录见 [docs/发布与NPM_TOKEN配置.md](docs/发布与NPM_TOKEN配置.md)。
+
 ### 推送前先自检，发现问题就停下
 
 **推送是不可逆的公开动作。** 发现任何问题，先停下来修好、验证通过，再推。
