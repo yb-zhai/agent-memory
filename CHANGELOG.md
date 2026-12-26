@@ -10,6 +10,21 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [2.12.3](https://github.com/yb-zhai/agent-memory/compare/v2.12.2...v2.12.3) (2026-12-26)
+
+### Fixed
+
+* **memory:** 透传 scope/agentId 并支持 NEBULA_AGENT_ID 缺省 ([d8354b0](https://github.com/yb-zhai/agent-memory/commit/d8354b0edd43912d27dc0520e761ec37910cd10e))
+* **memory:** 外部追加未吸收时先同步再落盘，修复偏移量吞没导致跨端写入丢失 ([bdffb3e](https://github.com/yb-zhai/agent-memory/commit/bdffb3efaeae46daf03f3744e6b20b1f3718d5a2))
+
+### Docs
+
+* 新增 DSH × WorkBuddy 多 Agent 共享记忆实测与配置说明 ([1c1a767](https://github.com/yb-zhai/agent-memory/commit/1c1a767a20bc646e870628be5dbcf0b28bcce77a))
+* 新增五端共享记忆互通验证报告 ([3095dc6](https://github.com/yb-zhai/agent-memory/commit/3095dc626659e96f160c953773f549c14df4d5cd))
+* record 2.12.2 npm release outcome and leftover staged 2.12.1 ([f6f1eaa](https://github.com/yb-zhai/agent-memory/commit/f6f1eaa04d4e71550baf0bd7b8c4fcac7671cb6c))
+* sync downstream versions (memory-mcp 1.4.8, workbuddy 1.2.0); MCP Registry 1.6.0 ([67697f7](https://github.com/yb-zhai/agent-memory/commit/67697f76d314c9a1cfd5c1af237c6cdd9cb5c493))
+* sync README version table and market-index for 2.12.2 ([5862126](https://github.com/yb-zhai/agent-memory/commit/5862126e5829beafb2adecc7ba3fac4e6fb7a688))
+
 ## [2.12.2](https://github.com/yb-zhai/agent-memory/compare/v2.12.0...v2.12.2) (2026-12-22)
 
 ### Fixed
