@@ -96,6 +96,14 @@
             "type": "npm"
           },
           "engines": {}
+        },
+        {
+          "version": "2.12.3",
+          "publishTimestamp": 1798306427,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {}
         }
       ]
     }
