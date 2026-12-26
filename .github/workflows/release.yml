@@ -106,10 +106,20 @@ jobs:
           fi
           if [ -n "${NODE_AUTH_TOKEN:-}" ]; then
             echo "NPM_TOKEN secret is configured — publishing with token"
-            npm publish --access public
+            echo "::notice title=npm-auth::NPM_TOKEN secret is set"
+            if ! npm publish --access public 2>&1 | tee publish.log; then
+              MSG=$(grep -E 'npm (error|ERR!)' publish.log | tr '\n' ' ' | cut -c1-700)
+              echo "::error title=npm-publish-failed(token)::${MSG:-npm publish failed}"
+              exit 1
+            fi
           else
             echo "NPM_TOKEN secret is empty — trying npm Trusted Publishing (OIDC)"
-            npm publish --access public --provenance
+            echo "::notice title=npm-auth::NPM_TOKEN secret is empty; trying OIDC"
+            if ! npm publish --access public --provenance 2>&1 | tee publish.log; then
+              MSG=$(grep -E 'npm (error|ERR!)' publish.log | tr '\n' ' ' | cut -c1-700)
+              echo "::error title=npm-publish-failed(oidc)::${MSG:-npm publish failed}"
+              exit 1
+            fi
           fi
 
       - name: 创建或同步 Release（已存在则同步标题与正文）
