@@ -460,6 +460,13 @@ export function apply(ctx) {
   registerMemoryTools(ctx, { cfg, baseForHook, hookLog })
 }
 
+// agentId 缺省值：显式参数优先；不填时读环境变量。private 记忆仅同 agentId 可见。
+function resolveAgentId(v) {
+  if (v != null && String(v) !== '') return String(v)
+  const fallback = process.env.NEBULA_AGENT_ID || process.env.MEMORY_NEBULA_AGENT_ID
+  return fallback != null && String(fallback) !== '' ? String(fallback) : undefined
+}
+
 /**
  * 把记忆库注册成模型可调用的工具。
  *
@@ -478,6 +485,7 @@ export function apply(ctx) {
  * @param ctx - cordis 上下文，需已注入 tools 服务。
  * @param hooks - 服务定位与日志依赖。
  */
+
 function registerMemoryTools(ctx, { cfg, baseForHook, hookLog }) {
   if (cfg.tools === false) return
   if (!ctx || !ctx.tools || typeof ctx.tools.register !== 'function') {
@@ -508,12 +516,14 @@ function registerMemoryTools(ctx, { cfg, baseForHook, hookLog }) {
   const definitions = [
     {
       name: 'memory_remember',
-      description: '写入一条长期记忆（本地记忆库，跨会话保留）。适合记录用户偏好、项目约定、重要事实；琐碎临时信息不要写。importance=1 表示永久置顶，不受时间衰减。',
+      description: '写入一条长期记忆（本地记忆库，跨会话保留）。适合记录用户偏好、项目约定、重要事实；琐碎临时信息不要写。importance=1 表示永久置顶，不受时间衰减。scope=private 时仅同 agentId 可见（调试过程/临时结论用）；scope 缺省 shared。',
       parameters: {
         text: { type: 'string', required: true, description: '要记住的内容' },
         kind: { type: 'string', enum: ['episode', 'fact', 'note', 'profile'], description: '记忆类型，默认 episode' },
         importance: { type: 'number', description: '重要性 0~1，1.0 = 永久置顶' },
         tags: { type: 'array', description: '标签', items: { type: 'string' } },
+        scope: { type: 'string', enum: ['shared', 'private'], description: '可见性：shared（默认，所有端可见）或 private（仅同 agentId 可见）' },
+        agentId: { type: 'string', description: '本端 agent 标识（如 dsh）。private 仅同 agentId 可见；不填时用环境变量 NEBULA_AGENT_ID（若已配置）' },
       },
       outputSchema: {
         type: 'object',
@@ -534,16 +544,24 @@ function registerMemoryTools(ctx, { cfg, baseForHook, hookLog }) {
         if (args.kind) input.kind = String(args.kind)
         if (args.importance != null) input.importance = Number(args.importance)
         if (Array.isArray(args.tags)) input.tags = args.tags.map(String)
+        const scope = args.scope ? String(args.scope) : undefined
+        const agentId = resolveAgentId(args.agentId)
+        if (scope === 'private' && !agentId) {
+          throw new Error('scope=private 需要 agentId（可在参数中传入，或配置环境变量 NEBULA_AGENT_ID）')
+        }
+        if (scope) input.scope = scope
+        if (agentId) input.agentId = agentId
         const r = await call('/remember', { method: 'POST', body: input })
         return { id: String(r.id || ''), deduped: r.deduped === true }
       }),
     },
     {
       name: 'memory_recall',
-      description: '从长期记忆库召回与查询相关的记忆（本地四臂检索 + 可选 Hindsight 融合），返回按相关度排序的结果。需要回忆用户偏好、既往约定、历史结论时调用。',
+      description: '从长期记忆库召回与查询相关的记忆（本地四臂检索 + 可选 Hindsight 融合），返回按相关度排序的结果。需要回忆用户偏好、既往约定、历史结论时调用。带 agentId 可同时看到共享记忆和本端 private 记忆；不填时看不到 private（除非配置了 NEBULA_AGENT_ID）。',
       parameters: {
         query: { type: 'string', required: true, description: '要检索的内容' },
         limit: { type: 'number', description: '最多返回条数，默认 6' },
+        agentId: { type: 'string', description: '本端 agent 标识（如 dsh）；可看到同 agentId 的 private 记忆，不填看不到 private' },
       },
       outputSchema: {
         type: 'object',
@@ -576,7 +594,8 @@ function registerMemoryTools(ctx, { cfg, baseForHook, hookLog }) {
         const query = String(args.query || '').trim()
         if (!query) throw new Error('query 不能为空')
         const limit = Math.max(1, Math.min(20, Number(args.limit) || 6))
-        const r = await call(`/recall?q=${encodeURIComponent(query)}&topK=${limit}`)
+        const agentId = resolveAgentId(args.agentId)
+        const r = await call(`/recall?q=${encodeURIComponent(query)}&topK=${limit}${agentId ? `&agentId=${encodeURIComponent(agentId)}` : ''}`)
         const items = (Array.isArray(r.results) ? r.results : []).slice(0, limit).map((h) => ({
           id: String(h.id || ''),
           text: String(h.text || '').slice(0, 500),
