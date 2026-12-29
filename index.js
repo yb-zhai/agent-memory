@@ -513,18 +513,24 @@ function registerMemoryTools(ctx, { cfg, baseForHook, hookLog }) {
     }
   }
 
+  const objectParameters = (properties, required) => ({
+    type: 'object',
+    properties,
+    ...(required === undefined ? {} : { required }),
+  })
+
   const definitions = [
     {
       name: 'memory_remember',
       description: '写入一条长期记忆（本地记忆库，跨会话保留）。适合记录用户偏好、项目约定、重要事实；琐碎临时信息不要写。importance=1 表示永久置顶，不受时间衰减。scope=private 时仅同 agentId 可见（调试过程/临时结论用）；scope 缺省 shared。',
-      parameters: {
-        text: { type: 'string', required: true, description: '要记住的内容' },
+      parameters: objectParameters({
+        text: { type: 'string', description: '要记住的内容' },
         kind: { type: 'string', enum: ['episode', 'fact', 'note', 'profile'], description: '记忆类型，默认 episode' },
         importance: { type: 'number', description: '重要性 0~1，1.0 = 永久置顶' },
         tags: { type: 'array', description: '标签', items: { type: 'string' } },
         scope: { type: 'string', enum: ['shared', 'private'], description: '可见性：shared（默认，所有端可见）或 private（仅同 agentId 可见）' },
         agentId: { type: 'string', description: '本端 agent 标识（如 dsh）。private 仅同 agentId 可见；不填时用环境变量 NEBULA_AGENT_ID（若已配置）' },
-      },
+      }, ['text']),
       outputSchema: {
         type: 'object',
         additionalProperties: false,
@@ -558,11 +564,11 @@ function registerMemoryTools(ctx, { cfg, baseForHook, hookLog }) {
     {
       name: 'memory_recall',
       description: '从长期记忆库召回与查询相关的记忆（本地四臂检索 + 可选 Hindsight 融合），返回按相关度排序的结果。需要回忆用户偏好、既往约定、历史结论时调用。带 agentId 可同时看到共享记忆和本端 private 记忆；不填时看不到 private（除非配置了 NEBULA_AGENT_ID）。',
-      parameters: {
-        query: { type: 'string', required: true, description: '要检索的内容' },
+      parameters: objectParameters({
+        query: { type: 'string', description: '要检索的内容' },
         limit: { type: 'number', description: '最多返回条数，默认 6' },
         agentId: { type: 'string', description: '本端 agent 标识（如 dsh）；可看到同 agentId 的 private 记忆，不填看不到 private' },
-      },
+      }, ['query']),
       outputSchema: {
         type: 'object',
         additionalProperties: false,
@@ -609,9 +615,9 @@ function registerMemoryTools(ctx, { cfg, baseForHook, hookLog }) {
     {
       name: 'memory_forget',
       description: '按 id 删除一条记忆。只在用户明确要求忘记某事时使用；id 可先用 memory_recall 取得。',
-      parameters: {
-        id: { type: 'string', required: true, description: '记忆 id' },
-      },
+      parameters: objectParameters({
+        id: { type: 'string', description: '记忆 id' },
+      }, ['id']),
       outputSchema: {
         type: 'object',
         additionalProperties: false,
@@ -638,7 +644,7 @@ function registerMemoryTools(ctx, { cfg, baseForHook, hookLog }) {
     {
       name: 'memory_stats',
       description: '查看记忆库统计：节点数、连接数、当前模式（local/hybrid）。用于确认记忆库是否正常接入。',
-      parameters: {},
+      parameters: objectParameters({}),
       outputSchema: {
         type: 'object',
         additionalProperties: false,
