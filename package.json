@@ -89,6 +89,42 @@
     "bench:cache": "node bench/cache-ab.mjs"
   },
   "dsh": {
+    "dataDirsVersion": 2,
+    "dataDirs": [
+      {
+        "id": "memory-nebula-data",
+        "root": "dshHome",
+        "path": "memory-nebula-data",
+        "env": [
+          "MEMORY_NEBULA_DATA_DIR"
+        ],
+        "allowOutsideHome": true,
+        "role": "config",
+        "label": {
+          "zh": "星云记忆数据",
+          "en": "Nebula Memory data"
+        },
+        "exclude": [
+          "*.lock",
+          "*.tmp",
+          "*.log"
+        ]
+      },
+      {
+        "id": "memory-nebula-config",
+        "root": "dshHome",
+        "path": "memory-nebula.json",
+        "env": [
+          "MEMORY_NEBULA_CONFIG"
+        ],
+        "allowOutsideHome": true,
+        "role": "config",
+        "label": {
+          "zh": "星云记忆配置",
+          "en": "Nebula Memory config"
+        }
+      }
+    ],
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
